@@ -1,4 +1,4 @@
-name: Build FORIVOX V53 Startup, Call Chat, and Quality Fix
+name: Build FORIVOX V54 Install Fix
 
 on:
   push:
@@ -643,33 +643,13 @@ jobs:
           PY
           sed -i 's/VideoCallLive-V53-aligned.apk/VideoCallLive-V53-aligned.apk/g; s/VideoCallLive-V53.apk/VideoCallLive-V53.apk/g' .github/workflows/main.yml
 
-      - name: Apply FORIVOX launcher logo and V54 version
+      - name: Set V54 install version
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           root = Path("extracted")
-          project = next(root.rglob("app/src/main"), None)
-          if project is None:
-              raise SystemExit("Android app source directory not found")
-          patch = Path("v45_patch/app/src/main/res")
-          if not patch.exists():
-              raise SystemExit("FORIVOX launcher assets missing from v45_patch")
-          for density in ("mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"):
-              src = patch / density / "ic_launcher.png"
-              if not src.is_file():
-                  raise SystemExit(f"Missing FORIVOX icon: {src}")
-              dest = project / "res" / density
-              dest.mkdir(parents=True, exist_ok=True)
-              (dest / "ic_launcher.png").write_bytes(src.read_bytes())
-          logo = patch / "drawable-nodpi" / "forivox_logo.png"
-          if not logo.is_file():
-              raise SystemExit("FORIVOX full logo file missing")
-          dest = project / "res" / "drawable-nodpi"
-          dest.mkdir(parents=True, exist_ok=True)
-          (dest / "forivox_logo.png").write_bytes(logo.read_bytes())
-
           gradle = next(root.rglob("app/build.gradle"), None)
           if gradle is None:
               raise SystemExit("app/build.gradle not found")
@@ -677,18 +657,9 @@ jobs:
           if 'versionCode 53' not in s or 'versionName "53.0-play-store-api36-aab"' not in s:
               raise SystemExit("Expected V53 version markers not found")
           s = s.replace('versionCode 53', 'versionCode 54', 1)
-          s = s.replace('versionName "53.0-play-store-api36-aab"', 'versionName "54.0-forivox-launcher-logo"', 1)
+          s = s.replace('versionName "53.0-play-store-api36-aab"', 'versionName "54.0-forivox-install-fix"', 1)
           gradle.write_text(s)
-
-          strings = next(root.rglob("app/src/main/res/values/strings.xml"), None)
-          if strings is not None:
-              import re
-              t = strings.read_text()
-              t, n = re.subn(r'(<string name="app_name">).*?(</string>)', r'\\1FORIVOX\\2', t, count=1)
-              if n != 1:
-                  raise SystemExit("Could not safely update app display name")
-              strings.write_text(t)
-          print("FORIVOX launcher icons, full logo, app name, and V54 version applied.")
+          print("V54 install version applied.")
           PY
 
       - name: Diagnose and install Android SDK API 36
