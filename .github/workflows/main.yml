@@ -774,7 +774,7 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: VideoCallLive-V53-Play-Store-API36-AAB
+          name: FORIVOX-V53-Android-APK
           path: signed/VideoCallLive-V53.apk
           if-no-files-found: error
           retention-days: 30
