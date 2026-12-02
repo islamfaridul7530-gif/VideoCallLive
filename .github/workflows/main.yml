@@ -1,4 +1,4 @@
-name: Build FORIVOX V54 Install Fix
+name: Build FORIVOX V54 APK Install Check
 
 on:
   push:
@@ -641,7 +641,7 @@ jobs:
           print("V53 version 53, compileSdk 36, targetSdk 36 confirmed.")
           print(f"Created source archive: {out}")
           PY
-          sed -i 's/VideoCallLive-V53-aligned.apk/VideoCallLive-V53-aligned.apk/g; s/VideoCallLive-V53.apk/VideoCallLive-V53.apk/g' .github/workflows/main.yml
+          sed -i 's/FORIVOX-V54-aligned.apk/FORIVOX-V54-aligned.apk/g; s/FORIVOX-V54.apk/FORIVOX-V54.apk/g' .github/workflows/main.yml
 
       - name: Set V54 install version
         shell: bash
@@ -757,8 +757,8 @@ jobs:
           set -euo pipefail
           mkdir -p signed
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/VideoCallLive-V53-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/VideoCallLive-V53.apk             signed/VideoCallLive-V53-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V54-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V54.apk             signed/FORIVOX-V54-aligned.apk
 
       - name: Sign Android App Bundle
         shell: bash
@@ -788,20 +788,21 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/VideoCallLive-V53.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V54.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V54.apk
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V53-Android-APK
-          path: signed/VideoCallLive-V53.apk
+          name: FORIVOX-V54-Android-APK
+          path: signed/FORIVOX-V54.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
         uses: actions/upload-artifact@v4
         with:
-          name: VideoCallLive-V53-Play-Store-AAB
+          name: FORIVOX-V54-Play-Store-AAB
           path: signed/VideoCallLive-V53.aab
           if-no-files-found: error
           retention-days: 30
