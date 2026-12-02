@@ -659,7 +659,30 @@ jobs:
           s = s.replace('versionCode 53', 'versionCode 54', 1)
           s = s.replace('versionName "53.0-play-store-api36-aab"', 'versionName "54.0-forivox-install-fix"', 1)
           gradle.write_text(s)
-          print("V54 install version applied.")
+
+          # Replace the old blue VideoCallLive launcher with the supplied FORIVOX artwork.
+          icon = Path("v54_branding/ic_launcher.webp")
+          if not icon.is_file():
+              raise SystemExit("FORIVOX launcher icon asset missing")
+          res = next(root.rglob("app/src/main/res"), None)
+          if res is None:
+              raise SystemExit("Android res directory not found")
+          for density in ("mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"):
+              folder = res / density
+              folder.mkdir(parents=True, exist_ok=True)
+              (folder / "ic_launcher.png").unlink(missing_ok=True)
+              (folder / "ic_launcher.webp").write_bytes(icon.read_bytes())
+
+          strings = res / "values" / "strings.xml"
+          if not strings.is_file():
+              raise SystemExit("app strings.xml not found")
+          import re
+          text = strings.read_text()
+          text, count = re.subn(r'(<string name="app_name">).*?(</string>)', r'\\1FORIVOX\\2', text, count=1)
+          if count != 1:
+              raise SystemExit("app_name string not found")
+          strings.write_text(text)
+          print("V54 version, FORIVOX launcher icon and app display name applied.")
           PY
 
       - name: Diagnose and install Android SDK API 36
@@ -768,14 +791,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp "$UNSIGNED_AAB" signed/VideoCallLive-V53.aab
-          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/VideoCallLive-V53.aab "$KEY_ALIAS"
+          cp "$UNSIGNED_AAB" signed/FORIVOX-V54.aab
+          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V54.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
         shell: bash
         run: |
           set -euo pipefail
-          jarsigner -verify -verbose signed/VideoCallLive-V53.aab > /tmp/aab-verify.txt 2>&1
+          jarsigner -verify -verbose signed/FORIVOX-V54.aab > /tmp/aab-verify.txt 2>&1
           cat /tmp/aab-verify.txt | tail -30
           if ! grep -qi "jar verified" /tmp/aab-verify.txt; then
             echo "ERROR: jarsigner did not confirm the AAB signature"
@@ -803,6 +826,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FORIVOX-V54-Play-Store-AAB
-          path: signed/VideoCallLive-V53.aab
+          path: signed/FORIVOX-V54.aab
           if-no-files-found: error
           retention-days: 30
