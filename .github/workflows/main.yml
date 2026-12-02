@@ -678,7 +678,7 @@ jobs:
               raise SystemExit("app strings.xml not found")
           import re
           text = strings.read_text()
-          text, count = re.subn(r'(<string name="app_name">).*?(</string>)', r'\\1FORIVOX\\2', text, count=1)
+          text, count = re.subn(r'(<string name="app_name">).*?(</string>)', lambda m: m.group(1) + 'FORIVOX' + m.group(2), text, count=1)
           if count != 1:
               raise SystemExit("app_name string not found")
           strings.write_text(text)
