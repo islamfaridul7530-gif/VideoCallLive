@@ -827,7 +827,7 @@ jobs:
             allow update: if false;
           }
 
-'''
+          '''
           if r.count(marker)!=1: raise SystemExit("Firestore rules insertion anchor mismatch")
           if "match /follows/{uid}/followers/" in r: raise SystemExit("Follow rules already exist")
           rules.write_text(r.replace(marker,block+marker,1))
