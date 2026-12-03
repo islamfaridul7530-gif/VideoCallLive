@@ -688,6 +688,76 @@ jobs:
           print("V83: replaced the actual manifest icon resource @drawable/ic_video_call and app name.")
           PY
 
+      - name: Restore searchable country-code picker in Phone Login
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = next(Path("extracted").rglob("LoginActivity.java"), None)
+          if p is None:
+              raise SystemExit("LoginActivity.java not found; refusing unsafe patch")
+          s = p.read_text()
+          old = """ EditText phone,otp; Button send,verify; String verificationId;
+ public void onCreate(Bundle b){super.onCreate(b);try{
+  LinearLayout r=Ui.root(this);r.addView(Ui.title(this,"Phone Login"));
+  r.addView(Ui.body(this,"V7 Core Force Fix\\nEnter number with country code, for example +91XXXXXXXXXX"));
+  phone=Ui.input(this,"+91 Phone number");phone.setInputType(InputType.TYPE_CLASS_PHONE);r.addView(phone);
+  send=Ui.button(this,"Send OTP");r.addView(send);
+  otp=Ui.input(this,"6-digit OTP");otp.setInputType(InputType.TYPE_CLASS_NUMBER);otp.setVisibility(View.GONE);r.addView(otp);
+  verify=Ui.button(this,"Verify OTP");verify.setVisibility(View.GONE);r.addView(verify);
+  send.setOnClickListener(v->sendOtp());verify.setOnClickListener(v->verifyOtp());setContentView(r);
+ }catch(Throwable e){showError("Login screen startup",e);}}
+"""
+          new = """ EditText phone,otp; Button send,verify,country; String verificationId,selectedDialCode="+91";
+ public void onCreate(Bundle b){super.onCreate(b);try{
+  LinearLayout r=Ui.root(this);r.addView(Ui.title(this,"Phone Login"));
+  r.addView(Ui.body(this,"Select your country code, then enter your phone number."));
+  country=Ui.secondary(this,"India (+91)  ▾");r.addView(country);
+  country.setOnClickListener(v->chooseCountry());
+  phone=Ui.input(this,"Phone number");phone.setInputType(InputType.TYPE_CLASS_PHONE);r.addView(phone);
+  send=Ui.button(this,"Send OTP");r.addView(send);
+  otp=Ui.input(this,"6-digit OTP");otp.setInputType(InputType.TYPE_CLASS_NUMBER);otp.setVisibility(View.GONE);r.addView(otp);
+  verify=Ui.button(this,"Verify OTP");verify.setVisibility(View.GONE);r.addView(verify);
+  send.setOnClickListener(v->sendOtp());verify.setOnClickListener(v->verifyOtp());setContentView(r);
+ }catch(Throwable e){showError("Login screen startup",e);}}
+
+ void chooseCountry(){
+  final String[] countries={
+   "Afghanistan (+93)","Australia (+61)","Bangladesh (+880)","Brazil (+55)","Canada (+1)",
+   "China (+86)","France (+33)","Germany (+49)","India (+91)","Indonesia (+62)",
+   "Italy (+39)","Japan (+81)","Malaysia (+60)","Maldives (+960)","Mexico (+52)",
+   "Nepal (+977)","Netherlands (+31)","New Zealand (+64)","Nigeria (+234)","Pakistan (+92)",
+   "Philippines (+63)","Qatar (+974)","Saudi Arabia (+966)","Singapore (+65)","South Africa (+27)",
+   "South Korea (+82)","Sri Lanka (+94)","Thailand (+66)","Turkey (+90)","United Arab Emirates (+971)",
+   "United Kingdom (+44)","United States (+1)","Vietnam (+84)"
+  };
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(Ui.dp(this,16),Ui.dp(this,8),Ui.dp(this,16),0);
+  EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Search country or code");box.addView(query);
+  ListView list=new ListView(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,countries);list.setAdapter(adapter);box.addView(list,new LinearLayout.LayoutParams(-1,Ui.dp(this,360)));
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Choose country code").setView(box).setNegativeButton("Cancel",null).create();
+  query.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){adapter.getFilter().filter(s);}public void afterTextChanged(android.text.Editable e){}});
+  list.setOnItemClickListener((parent,view,position,id)->{String item=adapter.getItem(position);if(item!=null){int a=item.lastIndexOf("(+");int b=item.lastIndexOf(')');if(a>=0&&b>a){selectedDialCode=item.substring(a+1,b);country.setText(item+"  ▾");}}dialog.dismiss();});
+  dialog.show();
+ }
+"""
+          if old not in s:
+              raise SystemExit("LoginActivity UI block did not match; refusing unsafe replacement")
+          s = s.replace(old, new, 1)
+          old_phone = 'String p=phone.getText().toString().trim();'
+          new_phone = 'String number=phone.getText().toString().trim();String p=selectedDialCode+number;'
+          if old_phone not in s:
+              raise SystemExit("Phone validation block not found")
+          s = s.replace(old_phone, new_phone, 1)
+          old_valid = 'if(!p.startsWith("+")||p.length()<10)'
+          new_valid = 'if(number.length()<6||number.length()>15)'
+          if old_valid not in s:
+              raise SystemExit("Phone validation condition not found")
+          s = s.replace(old_valid, new_valid, 1)
+          p.write_text(s)
+          print("Searchable country picker added; existing Firebase OTP callbacks/sign-in flow preserved.")
+          PY
+
       - name: Diagnose and install Android SDK API 36
         shell: bash
         run: |
