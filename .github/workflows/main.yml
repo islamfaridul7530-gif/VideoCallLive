@@ -774,6 +774,66 @@ jobs:
           print("Country selector inserted with exact source anchors; existing Firebase OTP callbacks untouched.")
           PY
 
+
+      - name: Fix Firestore follow graph, counts, and followed tab
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("extracted")
+          home=next(root.rglob("HomeActivity.java"),None)
+          public=next(root.rglob("PublicProfileActivity.java"),None)
+          rules=Path("firestore.rules")
+          if not home or not public or not rules.is_file():
+              raise SystemExit("Follow patch source files missing; refusing partial patch")
+          h=home.read_text()
+          if "Set<String> followedIds" in h:
+              raise SystemExit("Follow patch already present")
+          h=h.replace('List<DocumentSnapshot> profiles=new ArrayList<>();String myPhotoData=', 'List<DocumentSnapshot> profiles=new ArrayList<>();Set<String> followedIds=new HashSet<>();ListenerRegistration followingReg;String myPhotoData=',1)
+          anchor='usersReg=db.collection("users").addSnapshotListener((q,e)->{if(e!=null){list.removeAllViews();list.addView(Ui.body(this,"Unable to load users: "+e.getMessage()));return;}if(q!=null){profiles=new ArrayList<>(q.getDocuments());render();}});'
+          if h.count(anchor)!=1: raise SystemExit("Home user listener anchor mismatch")
+          h=h.replace(anchor,anchor+'followingReg=db.collection("follows").document(me).collection("following").addSnapshotListener((q,e)->{if(e!=null)return;followedIds.clear();if(q!=null)for(DocumentSnapshot x:q.getDocuments())followedIds.add(x.getId());render();});',1)
+          old='if("Followed".equals(tab)&&!getSharedPreferences("vcl",0).getBoolean("follow_uid_"+id,false))continue;'
+          if h.count(old)!=1: raise SystemExit("Home Followed filter anchor mismatch")
+          h=h.replace(old,'if("Followed".equals(tab)&&!followedIds.contains(id))continue;',1)
+          h=h.replace('if(callsReg!=null)callsReg.remove();super.onDestroy();','if(callsReg!=null)callsReg.remove();if(followingReg!=null)followingReg.remove();super.onDestroy();',1)
+          home.write_text(h)
+
+          p=public.read_text()
+          p=p.replace('String id,me;FirebaseFirestore db;LinearLayout content;DocumentSnapshot profile;','String id,me;FirebaseFirestore db;LinearLayout content;DocumentSnapshot profile;ListenerRegistration followerReg,followingReg,myFollowReg;boolean isFollowing=false;long followersCount=0,followingCount=0;',1)
+          anchor='if(id!=null)db.collection("users").document(id).addSnapshotListener((d,e)->{if(d!=null&&d.exists()&&!isFinishing()){profile=d;draw();}});'
+          if p.count(anchor)!=1: raise SystemExit("Public profile listener anchor mismatch")
+          p=p.replace(anchor,anchor+'if(id!=null){followerReg=db.collection("follows").document(id).collection("followers").addSnapshotListener((q,e)->{if(e==null&&q!=null){followersCount=q.size();draw();}});followingReg=db.collection("follows").document(id).collection("following").addSnapshotListener((q,e)->{if(e==null&&q!=null){followingCount=q.size();draw();}});if(me!=null)myFollowReg=db.collection("follows").document(me).collection("following").document(id).addSnapshotListener((d,e)->{if(e==null){isFollowing=d!=null&&d.exists();draw();}});}',1)
+          old='content.addView(info);String key=me==null?"":me;Button follow=Ui.button(this,"♡ Follow / Unfollow");content.addView(follow);follow.setOnClickListener(v->{if(key.isEmpty())return;DocumentReference ref=db.collection("users").document(key).collection("following").document(id);ref.get().addOnSuccessListener(d->{if(d.exists())ref.delete().addOnSuccessListener(x->Ui.toast(this,"Unfollowed"));else ref.set(Collections.singletonMap("followedAt",System.currentTimeMillis())).addOnSuccessListener(x->Ui.toast(this,"Following"));});});'
+          new='content.addView(info);TextView stats=Ui.body(this,"Followers  "+followersCount+"     Following  "+followingCount);stats.setTextColor(android.graphics.Color.WHITE);content.addView(stats);Button follow=Ui.button(this,isFollowing?"✓ Following  ·  Tap to unfollow":"♡ Follow");content.addView(follow);follow.setOnClickListener(v->{if(me==null||id==null||me.equals(id)){Ui.toast(this,"Unable to follow this profile");return;}DocumentReference follower=db.collection("follows").document(id).collection("followers").document(me);DocumentReference following=db.collection("follows").document(me).collection("following").document(id);WriteBatch batch=db.batch();if(isFollowing){batch.delete(follower);batch.delete(following);}else{Map<String,Object> data=new HashMap<>();data.put("uid",me);data.put("createdAt",System.currentTimeMillis());batch.set(follower,data);Map<String,Object> edge=new HashMap<>();edge.put("uid",id);edge.put("createdAt",System.currentTimeMillis());batch.set(following,edge);}batch.commit().addOnSuccessListener(x->Ui.toast(this,isFollowing?"Unfollowed":"Following")).addOnFailureListener(e->Ui.toast(this,"Follow failed: "+e.getMessage()));});'
+          if p.count(old)!=1: raise SystemExit("Public profile follow button block mismatch")
+          p=p.replace(old,new,1)
+          p=p.replace(' }
+          p.write_text(p)', ' }\n protected void onDestroy(){if(followerReg!=null)followerReg.remove();if(followingReg!=null)followingReg.remove();if(myFollowReg!=null)myFollowReg.remove();super.onDestroy();}\n}\n')
+          public.write_text(p)
+
+          r=rules.read_text()
+          marker='    // Payment orders are created/updated by trusted Cloud Functions only.'
+          block='''    // Public follow graph: each authenticated user controls only their own follow edge.
+          match /follows/{uid}/followers/{followerUid} {
+            allow read: if signedIn();
+            allow create, delete: if signedIn() && request.auth.uid == followerUid && uid != followerUid;
+            allow update: if false;
+          }
+          match /follows/{uid}/following/{targetUid} {
+            allow read: if signedIn();
+            allow create, delete: if signedIn() && request.auth.uid == uid && uid != targetUid;
+            allow update: if false;
+          }
+
+'''
+          if r.count(marker)!=1: raise SystemExit("Firestore rules insertion anchor mismatch")
+          if "match /follows/{uid}/followers/" in r: raise SystemExit("Follow rules already exist")
+          rules.write_text(r.replace(marker,block+marker,1))
+          print("Follow graph, real follower/following counts, and Followed tab patched.")
+          PY
+
       - name: Diagnose and install Android SDK API 36
         shell: bash
         run: |
