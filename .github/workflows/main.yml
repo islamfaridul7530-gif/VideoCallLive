@@ -694,83 +694,84 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
+
           p = next(Path("extracted").rglob("LoginActivity.java"), None)
           if p is None:
               raise SystemExit("LoginActivity.java not found")
           s = p.read_text()
 
-          fields = "EditText phone,otp; Button send,verify; String verificationId;"
-          if fields not in s:
-              raise SystemExit("LoginActivity fields not as expected")
-          s = s.replace(fields, 'EditText phone,otp; Button send,verify,country; String verificationId,selectedDialCode="+91";', 1)
+          old_fields = " EditText phone,otp; Button send,verify; String verificationId;"
+          new_fields = ' EditText phone,otp; Button send,verify,country; String verificationId,selectedDialCode="+91";'
+          if s.count(old_fields) != 1:
+              raise SystemExit("LoginActivity field declaration changed; refusing unsafe patch")
+          s = s.replace(old_fields, new_fields, 1)
 
-          pattern = r' public void onCreate\\(Bundle b\\)\\{.*?(?=\\n \\n? void stage\\()'
-          replacement = """ public void onCreate(Bundle b){super.onCreate(b);try{
-   LinearLayout r=Ui.root(this);r.addView(Ui.title(this,"Phone Login"));
-   r.addView(Ui.body(this,"Select your country code, then enter your phone number."));
-   country=Ui.secondary(this,"India (+91)  ▾");r.addView(country);
-   country.setOnClickListener(v->chooseCountry());
-   phone=Ui.input(this,"Phone number");phone.setInputType(InputType.TYPE_CLASS_PHONE);r.addView(phone);
-   send=Ui.button(this,"Send OTP");r.addView(send);
-   otp=Ui.input(this,"6-digit OTP");otp.setInputType(InputType.TYPE_CLASS_NUMBER);otp.setVisibility(View.GONE);r.addView(otp);
-   verify=Ui.button(this,"Verify OTP");verify.setVisibility(View.GONE);r.addView(verify);
-   send.setOnClickListener(v->sendOtp());verify.setOnClickListener(v->verifyOtp());setContentView(r);
-  }catch(Throwable e){showError("Login screen startup",e);}}
-
-"""
-          s, count = re.subn(pattern, lambda _: replacement, s, count=1, flags=re.S)
-          if count != 1:
-              raise SystemExit("Could not isolate LoginActivity onCreate block")
+          old_phone_ui = '  phone=Ui.input(this,"+91 Phone number");phone.setInputType(InputType.TYPE_CLASS_PHONE);r.addView(phone);'
+          new_phone_ui = '''  country=Ui.secondary(this,"India (+91)  ▾");r.addView(country);
+          country.setOnClickListener(v->chooseCountry());
+          phone=Ui.input(this,"Phone number");phone.setInputType(InputType.TYPE_CLASS_PHONE);r.addView(phone);'''
+          if s.count(old_phone_ui) != 1:
+              raise SystemExit("Phone input UI changed; refusing unsafe patch")
+          s = s.replace(old_phone_ui, new_phone_ui, 1)
 
           country_method = """
- void chooseCountry(){
-  final String[] countries={
-   "Afghanistan (+93)","Australia (+61)","Bangladesh (+880)","Brazil (+55)","Canada (+1)",
-   "China (+86)","France (+33)","Germany (+49)","India (+91)","Indonesia (+62)",
-   "Italy (+39)","Japan (+81)","Malaysia (+60)","Maldives (+960)","Mexico (+52)",
-   "Nepal (+977)","Netherlands (+31)","New Zealand (+64)","Nigeria (+234)","Pakistan (+92)",
-   "Philippines (+63)","Qatar (+974)","Saudi Arabia (+966)","Singapore (+65)","South Africa (+27)",
-   "South Korea (+82)","Sri Lanka (+94)","Thailand (+66)","Turkey (+90)","United Arab Emirates (+971)",
-   "United Kingdom (+44)","United States (+1)","Vietnam (+84)"
-  };
-  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-  box.setPadding(Ui.dp(this,16),Ui.dp(this,8),Ui.dp(this,16),0);
-  EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Search country or code");box.addView(query);
-  ListView list=new ListView(this);
-  ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,countries);
-  list.setAdapter(adapter);box.addView(list,new LinearLayout.LayoutParams(-1,Ui.dp(this,360)));
-  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Choose country code").setView(box).setNegativeButton("Cancel",null).create();
-  query.addTextChangedListener(new android.text.TextWatcher(){
-   public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-   public void onTextChanged(CharSequence s,int st,int before,int count){adapter.getFilter().filter(s);}
-   public void afterTextChanged(android.text.Editable e){}
-  });
-  list.setOnItemClickListener((parent,view,position,id)->{
-   String item=adapter.getItem(position);
-   if(item!=null){int a=item.lastIndexOf("(+");int b=item.lastIndexOf(')');
-    if(a>=0&&b>a){selectedDialCode=item.substring(a+1,b);country.setText(item+"  ▾");}
-   }
-   dialog.dismiss();
-  });
-  dialog.show();
- }
+          void chooseCountry(){
+           final String[] countries={
+            "Afghanistan (+93)","Albania (+355)","Algeria (+213)","Argentina (+54)","Australia (+61)",
+            "Austria (+43)","Bangladesh (+880)","Belgium (+32)","Bhutan (+975)","Brazil (+55)",
+            "Canada (+1)","China (+86)","Denmark (+45)","Egypt (+20)","France (+33)",
+            "Germany (+49)","Ghana (+233)","Hong Kong (+852)","India (+91)","Indonesia (+62)",
+            "Iran (+98)","Iraq (+964)","Ireland (+353)","Israel (+972)","Italy (+39)",
+            "Japan (+81)","Kenya (+254)","Kuwait (+965)","Malaysia (+60)","Maldives (+960)",
+            "Mexico (+52)","Nepal (+977)","Netherlands (+31)","New Zealand (+64)","Nigeria (+234)",
+            "Norway (+47)","Oman (+968)","Pakistan (+92)","Philippines (+63)","Poland (+48)",
+            "Portugal (+351)","Qatar (+974)","Russia (+7)","Saudi Arabia (+966)","Singapore (+65)",
+            "South Africa (+27)","South Korea (+82)","Spain (+34)","Sri Lanka (+94)","Sweden (+46)",
+            "Switzerland (+41)","Thailand (+66)","Turkey (+90)","Ukraine (+380)","United Arab Emirates (+971)",
+            "United Kingdom (+44)","United States (+1)","Vietnam (+84)"
+           };
+           LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+           box.setPadding(Ui.dp(this,16),Ui.dp(this,8),Ui.dp(this,16),0);
+           EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Search country or code");box.addView(query);
+           ListView list=new ListView(this);
+           ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,countries);
+           list.setAdapter(adapter);box.addView(list,new LinearLayout.LayoutParams(-1,Ui.dp(this,360)));
+           AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Choose country code").setView(box).setNegativeButton("Cancel",null).create();
+           query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){adapter.getFilter().filter(s);}
+            public void afterTextChanged(android.text.Editable e){}
+           });
+           list.setOnItemClickListener((parent,view,position,id)->{
+            String item=adapter.getItem(position);
+            if(item!=null){int a=item.lastIndexOf("(+");int b=item.lastIndexOf(')');
+             if(a>=0&&b>a){selectedDialCode=item.substring(a+1,b);country.setText(item+"  ▾");}
+            }
+            dialog.dismiss();
+           });
+           dialog.show();
+          }
 
-"""
-          if " void stage(String s)" not in s:
-              raise SystemExit("LoginActivity stage method insertion point missing")
-          s = s.replace(" void stage(String s)", country_method + " void stage(String s)", 1)
+          """
+          stage_anchor = " void stage(String s){"
+          if s.count(stage_anchor) != 1:
+              raise SystemExit("LoginActivity stage() insertion point changed; refusing unsafe patch")
+          s = s.replace(stage_anchor, country_method + stage_anchor, 1)
 
-          old_phone = "String p=phone.getText().toString().trim();"
-          if old_phone not in s:
-              raise SystemExit("OTP phone number expression not found")
-          s = s.replace(old_phone, 'String number=phone.getText().toString().trim().replaceAll("[^0-9]","");String p=selectedDialCode+number;', 1)
-          old_valid = 'if(!p.startsWith("+")||p.length()<10)'
-          if old_valid not in s:
-              raise SystemExit("OTP validation expression not found")
-          s = s.replace(old_valid, 'if(number.length()<6||number.length()>15)', 1)
+          old_phone = '   String p=phone.getText().toString().trim();'
+          new_phone = '   String number=phone.getText().toString().trim().replaceAll("[^0-9]","");String p=selectedDialCode+number;'
+          if s.count(old_phone) != 1:
+              raise SystemExit("OTP phone-number expression changed; refusing unsafe patch")
+          s = s.replace(old_phone, new_phone, 1)
+
+          old_validation = '   if(!p.startsWith("+")||p.length()<10){Ui.toast(this,"Country code ke saath phone number dalo");return;}'
+          new_validation = '   if(number.length()<6||number.length()>15){Ui.toast(this,"Sahi phone number dalo");return;}'
+          if s.count(old_validation) != 1:
+              raise SystemExit("OTP validation expression changed; refusing unsafe patch")
+          s = s.replace(old_validation, new_validation, 1)
+
           p.write_text(s)
-          print("Searchable country selector applied; Firebase OTP callbacks retained.")
+          print("Country selector inserted with exact source anchors; existing Firebase OTP callbacks untouched.")
           PY
 
       - name: Diagnose and install Android SDK API 36
