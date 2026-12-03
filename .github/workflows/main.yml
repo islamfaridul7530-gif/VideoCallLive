@@ -656,11 +656,11 @@ jobs:
           s = gradle.read_text()
           if 'versionCode 53' not in s or 'versionName "53.0-play-store-api36-aab"' not in s:
               raise SystemExit("Expected V53 version markers not found")
-          s = s.replace('versionCode 53', 'versionCode 55', 1)
-          s = s.replace('versionName "53.0-play-store-api36-aab"', 'versionName "55.0-forivox-icon-install-fix"', 1)
+          s = s.replace('versionCode 53', 'versionCode 83', 1)
+          s = s.replace('versionName "53.0-play-store-api36-aab"', 'versionName "83.0-forivox-install-version-fix"', 1)
           gradle.write_text(s)
 
-          # V55: The manifest points to @drawable/ic_video_call (including roundIcon),
+          # V83: The manifest points to @drawable/ic_video_call (including roundIcon),
           # not @mipmap/ic_launcher. Replace the exact drawable resource it actually uses.
           icon = Path("v54_branding/ic_launcher.webp")
           if not icon.is_file():
@@ -685,7 +685,7 @@ jobs:
           if count != 1:
               raise SystemExit("app_name string not found")
           strings.write_text(text)
-          print("V55: replaced the actual manifest icon resource @drawable/ic_video_call and app name.")
+          print("V83: replaced the actual manifest icon resource @drawable/ic_video_call and app name.")
           PY
 
       - name: Diagnose and install Android SDK API 36
