@@ -907,3 +907,30 @@ exports.sendFreeOnlineFemaleHi = onCall(
     return { success: true, sentCount: recipients.length, oneTimeFreeUsed: true };
   }
 );
+
+
+const FREE_GIFTS = ["kiss","rose","teddy","lipstick","bouquet","diamond","watch","crown","car"];
+const IMPRESSIONS = ["Beautiful Smile","Sweet Voice","Friendly","Funny","Beautiful Eyes","Stylish","Good Listener","Talented","Kind Hearted","Cute"];
+exports.sendFreeProfileReaction = onCall({region:"asia-south1"}, async request => {
+  if (!request.auth) throw new HttpsError("unauthenticated","Login required");
+  const uid=request.auth.uid, target=request.data?.targetUid, kind=request.data?.kind, item=request.data?.item;
+  if(typeof target!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target) || target===uid ||
+     !(kind==="gift"?FREE_GIFTS:kind==="impression"?IMPRESSIONS:[]).includes(item))
+    throw new HttpsError("invalid-argument","Invalid reaction");
+  const sender=db.collection("users").doc(uid), receiver=db.collection("users").doc(target);
+  const day=new Date().toISOString().slice(0,10);
+  const quota=sender.collection("reactionLimits").doc(day);
+  const vote=receiver.collection("reactionVotes").doc(uid+"_"+kind+"_"+item);
+  const stats=receiver.collection("reactionStats").doc(kind);
+  await db.runTransaction(async tx=>{
+    const [a,b,c,d,q,v]=await Promise.all([tx.get(sender),tx.get(receiver),tx.get(sender.collection("blocked").doc(target)),tx.get(receiver.collection("blocked").doc(uid)),tx.get(quota),tx.get(vote)]);
+    if(!a.exists||!b.exists||c.exists||d.exists) throw new HttpsError("permission-denied","Reaction unavailable");
+    if(kind==="impression"&&v.exists) throw new HttpsError("already-exists","Already selected");
+    const used=q.get("count")||0;
+    if(used>=20) throw new HttpsError("resource-exhausted","Daily reaction limit reached");
+    tx.set(quota,{count:used+1},{merge:true});
+    if(kind==="impression") tx.set(vote,{createdAt:admin.firestore.FieldValue.serverTimestamp()});
+    tx.set(stats,{[item]:admin.firestore.FieldValue.increment(1)},{merge:true});
+  });
+  return {success:true};
+});
