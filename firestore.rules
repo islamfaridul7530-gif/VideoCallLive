@@ -22,6 +22,11 @@ service cloud.firestore {
         && request.auth.uid in data.participants;
     }
 
+    function canContact(a,b) {
+      return !exists(/databases/$(database)/documents/users/$(a)/blocked/$(b))
+        && !exists(/databases/$(database)/documents/users/$(b)/blocked/$(a));
+    }
+
     // Public profile discovery is restricted to authenticated app users.
     // Users may only create/update their own user document.
     match /users/{uid} {
@@ -33,6 +38,12 @@ service cloud.firestore {
                           .hasOnly(['creatorApplicationStatus', 'creatorStatus',
                                     'creatorApproved', 'creatorApplicationReviewedAt']));
       allow delete: if false;
+
+      match /blocked/{targetUid} {
+        allow read: if isSelf(uid);
+        allow create, delete: if isSelf(uid) && uid != targetUid;
+        allow update: if false;
+      }
 
       // Follow graph: each user may manage their own following edges.
       match /following/{targetUid} {
@@ -81,7 +92,8 @@ service cloud.firestore {
         }
         allow read: if isChatParticipant(parentChat());
         allow create: if isChatParticipant(parentChat())
-                      && request.resource.data.senderId == request.auth.uid;
+                      && request.resource.data.senderId == request.auth.uid
+                      && canContact(parentChat().participants[0],parentChat().participants[1]);
         allow update, delete: if false;
       }
     }
@@ -100,6 +112,7 @@ service cloud.firestore {
                     && request.resource.data.callerId == request.auth.uid
                     && request.resource.data.receiverId is string
                     && request.resource.data.receiverId != request.auth.uid
+                    && canContact(request.auth.uid,request.resource.data.receiverId)
                     && request.resource.data.participants is list
                     && request.resource.data.participants.size() == 2
                     && request.resource.data.callerId in request.resource.data.participants
@@ -118,7 +131,8 @@ service cloud.firestore {
         }
         allow read: if isCallParticipant(parentCall());
         allow create: if isCallParticipant(parentCall())
-                      && request.resource.data.senderId == request.auth.uid;
+                      && request.resource.data.senderId == request.auth.uid
+                      && canContact(parentCall().callerId,parentCall().receiverId);
         allow update, delete: if false;
       }
 
