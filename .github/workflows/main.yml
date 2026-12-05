@@ -880,6 +880,19 @@ jobs:
           print("V84 Follow completion applied. Existing Search UI and unrelated features were left unchanged.")
           PY
 
+      - name: Deploy Firestore Follow rules to Firebase
+        shell: bash
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_TOKEN:-}" ]; then
+            echo "FIREBASE_TOKEN secret is not configured; Firestore rules were committed but not deployed."
+            exit 0
+          fi
+          npm install --global firebase-tools
+          firebase deploy --only firestore:rules --project videocalllive-bcd7c --token "$FIREBASE_TOKEN" --non-interactive
+
       - name: Diagnose and install Android SDK API 36
         shell: bash
         run: |
