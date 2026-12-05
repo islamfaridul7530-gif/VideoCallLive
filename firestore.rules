@@ -33,6 +33,20 @@ service cloud.firestore {
                           .hasOnly(['creatorApplicationStatus', 'creatorStatus',
                                     'creatorApproved', 'creatorApplicationReviewedAt']));
       allow delete: if false;
+
+      // Follow graph: each user may manage their own following edges.
+      match /following/{targetUid} {
+        allow read: if signedIn();
+        allow create, delete: if isSelf(uid) && uid != targetUid;
+        allow update: if false;
+      }
+
+      // Reverse edges are written by the follower to the followed user's profile.
+      match /followers/{followerUid} {
+        allow read: if signedIn();
+        allow create, delete: if isSelf(followerUid) && uid != followerUid;
+        allow update: if false;
+      }
     }
 
     // Chat documents must list exactly the two UIDs represented by the deterministic room ID.
