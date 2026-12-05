@@ -39,6 +39,11 @@ service cloud.firestore {
                                     'creatorApproved', 'creatorApplicationReviewedAt']));
       allow delete: if false;
 
+      match /reactionStats/{kind} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
       match /blocked/{targetUid} {
         allow read: if isSelf(uid);
         allow create, delete: if isSelf(uid) && uid != targetUid;
