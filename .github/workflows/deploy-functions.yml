@@ -55,5 +55,8 @@ jobs:
 
           printf '%s' "$CASHFREE_SECRET_KEY" | firebase functions:secrets:set CASHFREE_SECRET_KEY --project videocalllive-bcd7c --data-file=-
 
+      - name: Configure Firebase artifact cleanup policy
+        run: firebase functions:artifacts:setpolicy --project videocalllive-bcd7c --location asia-south1 --days 7 --non-interactive
+
       - name: Deploy Firebase Functions
         run: firebase deploy --only functions,firestore:rules --project videocalllive-bcd7c --non-interactive
