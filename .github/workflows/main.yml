@@ -775,63 +775,109 @@ jobs:
           PY
 
 
-      - name: Fix Firestore follow graph, counts, and followed tab
+      - name: Complete existing Follow feature without changing Search
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          root=Path("extracted")
-          home=next(root.rglob("HomeActivity.java"),None)
-          public=next(root.rglob("PublicProfileActivity.java"),None)
-          rules=Path("firestore.rules")
-          if not home or not public or not rules.is_file():
-              raise SystemExit("Follow patch source files missing; refusing partial patch")
-          h=home.read_text()
-          if "Set<String> followedIds" in h:
-              raise SystemExit("Follow patch already present")
-          h=h.replace('List<DocumentSnapshot> profiles=new ArrayList<>();String myPhotoData=', 'List<DocumentSnapshot> profiles=new ArrayList<>();Set<String> followedIds=new HashSet<>();ListenerRegistration followingReg;String myPhotoData=',1)
-          anchor='usersReg=db.collection("users").addSnapshotListener((q,e)->{if(e!=null){list.removeAllViews();list.addView(Ui.body(this,"Unable to load users: "+e.getMessage()));return;}if(q!=null){profiles=new ArrayList<>(q.getDocuments());render();}});'
-          if h.count(anchor)!=1: raise SystemExit("Home user listener anchor mismatch")
-          h=h.replace(anchor,anchor+'followingReg=db.collection("follows").document(me).collection("following").addSnapshotListener((q,e)->{if(e!=null)return;followedIds.clear();if(q!=null)for(DocumentSnapshot x:q.getDocuments())followedIds.add(x.getId());render();});',1)
-          old='if("Followed".equals(tab)&&!getSharedPreferences("vcl",0).getBoolean("follow_uid_"+id,false))continue;'
-          if h.count(old)!=1: raise SystemExit("Home Followed filter anchor mismatch")
-          h=h.replace(old,'if("Followed".equals(tab)&&!followedIds.contains(id))continue;',1)
-          h=h.replace('if(callsReg!=null)callsReg.remove();super.onDestroy();','if(callsReg!=null)callsReg.remove();if(followingReg!=null)followingReg.remove();super.onDestroy();',1)
-          home.write_text(h)
 
-          p=public.read_text()
-          p=p.replace('String id,me;FirebaseFirestore db;LinearLayout content;DocumentSnapshot profile;','String id,me;FirebaseFirestore db;LinearLayout content;DocumentSnapshot profile;ListenerRegistration followerReg,followingReg,myFollowReg;boolean isFollowing=false;long followersCount=0,followingCount=0;',1)
-          anchor='if(id!=null)db.collection("users").document(id).addSnapshotListener((d,e)->{if(d!=null&&d.exists()&&!isFinishing()){profile=d;draw();}});'
-          if p.count(anchor)!=1: raise SystemExit("Public profile listener anchor mismatch")
-          p=p.replace(anchor,anchor+'if(id!=null){followerReg=db.collection("follows").document(id).collection("followers").addSnapshotListener((q,e)->{if(e==null&&q!=null){followersCount=q.size();draw();}});followingReg=db.collection("follows").document(id).collection("following").addSnapshotListener((q,e)->{if(e==null&&q!=null){followingCount=q.size();draw();}});if(me!=null)myFollowReg=db.collection("follows").document(me).collection("following").document(id).addSnapshotListener((d,e)->{if(e==null){isFollowing=d!=null&&d.exists();draw();}});}',1)
-          old='content.addView(info);String key=me==null?"":me;Button follow=Ui.button(this,"♡ Follow / Unfollow");content.addView(follow);follow.setOnClickListener(v->{if(key.isEmpty())return;DocumentReference ref=db.collection("users").document(key).collection("following").document(id);ref.get().addOnSuccessListener(d->{if(d.exists())ref.delete().addOnSuccessListener(x->Ui.toast(this,"Unfollowed"));else ref.set(Collections.singletonMap("followedAt",System.currentTimeMillis())).addOnSuccessListener(x->Ui.toast(this,"Following"));});});'
-          new='content.addView(info);TextView stats=Ui.body(this,"Followers  "+followersCount+"     Following  "+followingCount);stats.setTextColor(android.graphics.Color.WHITE);content.addView(stats);Button follow=Ui.button(this,isFollowing?"✓ Following  ·  Tap to unfollow":"♡ Follow");content.addView(follow);follow.setOnClickListener(v->{if(me==null||id==null||me.equals(id)){Ui.toast(this,"Unable to follow this profile");return;}DocumentReference follower=db.collection("follows").document(id).collection("followers").document(me);DocumentReference following=db.collection("follows").document(me).collection("following").document(id);WriteBatch batch=db.batch();if(isFollowing){batch.delete(follower);batch.delete(following);}else{Map<String,Object> data=new HashMap<>();data.put("uid",me);data.put("createdAt",System.currentTimeMillis());batch.set(follower,data);Map<String,Object> edge=new HashMap<>();edge.put("uid",id);edge.put("createdAt",System.currentTimeMillis());batch.set(following,edge);}batch.commit().addOnSuccessListener(x->Ui.toast(this,isFollowing?"Unfollowed":"Following")).addOnFailureListener(e->Ui.toast(this,"Follow failed: "+e.getMessage()));});'
-          if p.count(old)!=1: raise SystemExit("Public profile follow button block mismatch")
-          p=p.replace(old,new,1)
-          p=p.replace(' }
-          p.write_text(p)', ' }\n protected void onDestroy(){if(followerReg!=null)followerReg.remove();if(followingReg!=null)followingReg.remove();if(myFollowReg!=null)myFollowReg.remove();super.onDestroy();}\n}\n')
-          public.write_text(p)
+          root = Path("extracted")
+          home = next(root.rglob("HomeActivity.java"), None)
+          public = next(root.rglob("PublicProfileActivity.java"), None)
+          gradle = next(root.rglob("app/build.gradle"), None)
+          rules = Path("firestore.rules")
+          if not all([home, public, gradle]) or not rules.is_file():
+              raise SystemExit("Required Follow source files or Firestore rules are missing")
 
-          r=rules.read_text()
-          marker='    // Payment orders are created/updated by trusted Cloud Functions only.'
-          block='''    // Public follow graph: each authenticated user controls only their own follow edge.
-          match /follows/{uid}/followers/{followerUid} {
-            allow read: if signedIn();
-            allow create, delete: if signedIn() && request.auth.uid == followerUid && uid != followerUid;
-            allow update: if false;
-          }
-          match /follows/{uid}/following/{targetUid} {
-            allow read: if signedIn();
-            allow create, delete: if signedIn() && request.auth.uid == uid && uid != targetUid;
-            allow update: if false;
-          }
+          # Build a new installable version while retaining every earlier app feature.
+          g = gradle.read_text()
+          if 'versionCode 83' not in g or 'versionName "83.0-forivox-install-version-fix"' not in g:
+              raise SystemExit("Expected V83 version markers not found; refusing unsafe version change")
+          g = g.replace('versionCode 83', 'versionCode 84', 1)
+          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "84.0-follow-completion"', 1)
+          gradle.write_text(g)
 
-          '''
-          if r.count(marker)!=1: raise SystemExit("Firestore rules insertion anchor mismatch")
-          if "match /follows/{uid}/followers/" in r: raise SystemExit("Follow rules already exist")
-          rules.write_text(r.replace(marker,block+marker,1))
-          print("Follow graph, real follower/following counts, and Followed tab patched.")
+          # Home: keep the existing Search UI untouched. Make the existing Followed tab
+          # read the same users/{uid}/following path already used by the profile Follow button.
+          h = home.read_text()
+          if "Set<String> followedIds" not in h:
+              field = "List<DocumentSnapshot> profiles=new ArrayList<>();"
+              if h.count(field) != 1:
+                  raise SystemExit("Home profile-list field did not match; refusing unsafe patch")
+              h = h.replace(field, field + "Set<String> followedIds=new HashSet<>();ListenerRegistration followingReg;", 1)
+
+              user_listener = 'usersReg=db.collection("users").addSnapshotListener((q,e)->{if(e!=null){list.removeAllViews();list.addView(Ui.body(this,"Unable to load users: "+e.getMessage()));return;}if(q!=null){profiles=new ArrayList<>(q.getDocuments());render();}});'
+              if h.count(user_listener) != 1:
+                  raise SystemExit("Home user listener did not match; refusing unsafe patch")
+              following_listener = 'followingReg=db.collection("users").document(me).collection("following").addSnapshotListener((q,e)->{if(e!=null)return;followedIds.clear();if(q!=null)for(DocumentSnapshot item:q.getDocuments())followedIds.add(item.getId());render();});'
+              h = h.replace(user_listener, user_listener + following_listener, 1)
+
+              old_filter = 'if("Followed".equals(tab)&&!getSharedPreferences("vcl",0).getBoolean("follow_uid_"+id,false))continue;'
+              if h.count(old_filter) != 1:
+                  raise SystemExit("Home Followed filter did not match; refusing unsafe patch")
+              h = h.replace(old_filter, 'if("Followed".equals(tab)&&!followedIds.contains(id))continue;', 1)
+
+              old_destroy = 'if(usersReg!=null)usersReg.remove();if(callsReg!=null)callsReg.remove();super.onDestroy();'
+              if h.count(old_destroy) != 1:
+                  raise SystemExit("Home listener cleanup did not match; refusing unsafe patch")
+              h = h.replace(old_destroy, 'if(usersReg!=null)usersReg.remove();if(callsReg!=null)callsReg.remove();if(followingReg!=null)followingReg.remove();super.onDestroy();', 1)
+              home.write_text(h)
+
+          # Public profile: preserve the existing Follow action and data path.
+          # Add a mirrored followers edge, live counts, and live Following button state.
+          p = public.read_text()
+          if "followersCount" not in p:
+              field = "String id,me;FirebaseFirestore db;LinearLayout content;DocumentSnapshot profile;"
+              if p.count(field) != 1:
+                  raise SystemExit("Public profile fields did not match; refusing unsafe patch")
+              p = p.replace(field, field + "ListenerRegistration followersReg,followingCountReg,myFollowReg;boolean isFollowing=false;long followersCount=0,followingCount=0;", 1)
+
+              profile_listener = 'if(id!=null)db.collection("users").document(id).addSnapshotListener((d,e)->{if(d!=null&&d.exists()&&!isFinishing()){profile=d;draw();}});'
+              if p.count(profile_listener) != 1:
+                  raise SystemExit("Public profile listener did not match; refusing unsafe patch")
+              added_listeners = 'if(id!=null){followersReg=db.collection("users").document(id).collection("followers").addSnapshotListener((q,e)->{if(e==null&&q!=null){followersCount=q.size();draw();}});followingCountReg=db.collection("users").document(id).collection("following").addSnapshotListener((q,e)->{if(e==null&&q!=null){followingCount=q.size();draw();}});if(me!=null)myFollowReg=db.collection("users").document(me).collection("following").document(id).addSnapshotListener((d,e)->{if(e==null){isFollowing=d!=null&&d.exists();draw();}});}'
+              p = p.replace(profile_listener, profile_listener + added_listeners, 1)
+
+              old_button = 'String key=me==null?"":me;Button follow=Ui.button(this,"♡ Follow / Unfollow");content.addView(follow);follow.setOnClickListener(v->{if(key.isEmpty())return;DocumentReference ref=db.collection("users").document(key).collection("following").document(id);ref.get().addOnSuccessListener(d->{if(d.exists())ref.delete().addOnSuccessListener(x->Ui.toast(this,"Unfollowed"));else ref.set(Collections.singletonMap("followedAt",System.currentTimeMillis())).addOnSuccessListener(x->Ui.toast(this,"Following"));});});'
+              if p.count(old_button) != 1:
+                  raise SystemExit("Existing Public profile Follow button did not match; refusing unsafe patch")
+              new_button = 'TextView stats=Ui.body(this,"Followers  "+followersCount+"     Following  "+followingCount);stats.setTextColor(android.graphics.Color.WHITE);content.addView(stats);Button follow=Ui.button(this,isFollowing?"✓ Following  ·  Tap to unfollow":"♡ Follow");content.addView(follow);follow.setOnClickListener(v->{if(me==null||id==null||me.equals(id)){Ui.toast(this,"Unable to follow this profile");return;}DocumentReference following=db.collection("users").document(me).collection("following").document(id);DocumentReference follower=db.collection("users").document(id).collection("followers").document(me);WriteBatch batch=db.batch();if(isFollowing){batch.delete(following);batch.delete(follower);}else{Map<String,Object> edge=new HashMap<>();edge.put("followedAt",System.currentTimeMillis());batch.set(following,edge);Map<String,Object> reverse=new HashMap<>();reverse.put("followerUid",me);reverse.put("followedAt",System.currentTimeMillis());batch.set(follower,reverse);}batch.commit().addOnSuccessListener(x->Ui.toast(this,isFollowing?"Unfollowed":"Following")).addOnFailureListener(e->Ui.toast(this,"Follow failed: "+e.getMessage()));});'
+              p = p.replace(old_button, new_button, 1)
+
+              old_end = 'Space bottom=new Space(this);content.addView(bottom,new LinearLayout.LayoutParams(1,Ui.dp(this,24)));}'
+              if p.count(old_end) != 1:
+                  raise SystemExit("Public profile draw end did not match; refusing unsafe patch")
+              p = p.replace(old_end, old_end + '\n protected void onDestroy(){if(followersReg!=null)followersReg.remove();if(followingCountReg!=null)followingCountReg.remove();if(myFollowReg!=null)myFollowReg.remove();super.onDestroy();}', 1)
+              public.write_text(p)
+
+          # Firestore rules for the existing users/{uid}/following path and its
+          # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
+          r = rules.read_text()
+          if "match /following/{targetUid}" not in r:
+              anchor = '      allow delete: if false;\n    }\n\n    // Chat documents'
+              if r.count(anchor) != 1:
+                  raise SystemExit("Users Firestore rules insertion point did not match")
+              nested = '''      allow delete: if false;
+
+                match /following/{targetUid} {
+                  allow read: if signedIn();
+                  allow create, delete: if isSelf(uid) && uid != targetUid;
+                  allow update: if false;
+                }
+
+                match /followers/{followerUid} {
+                  allow read: if signedIn();
+                  allow create, delete: if isSelf(followerUid) && uid != followerUid;
+                  allow update: if false;
+                }
+            }
+
+            // Chat documents'''
+              r = r.replace(anchor, nested, 1)
+              rules.write_text(r)
+
+          print("V84 Follow completion applied. Existing Search UI and unrelated features were left unchanged.")
           PY
 
       - name: Diagnose and install Android SDK API 36
