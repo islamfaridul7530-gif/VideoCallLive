@@ -963,7 +963,7 @@ jobs:
           assert p.count(anchor)==1
           p=p.replace(anchor,anchor+'int callChatAttempts=0,callChatReadRetries=0;',1)
           a=p.index(' void ensureChatThenListen(){')
-          b=p.index(' void listenChat(){',a)
+          b=p.index('void listenChat(){',a)
           p=p[:a]+" void ensureChatThenListen(){\n  if(closed||callChatListening||callId==null||me==null||otherUid==null||me.equals(otherUid))return;\n  if(callChatAttempts++>=12){Toast.makeText(this,\"Call chat could not be authorized\",Toast.LENGTH_SHORT).show();return;}\n  db.collection(\"calls\").document(callId).get(Source.SERVER).addOnSuccessListener(d->{\n   if(closed||isFinishing())return;\n   String caller=d.getString(\"callerId\"),receiver=d.getString(\"receiverId\");\n   if(d.exists()&&((me.equals(caller)&&otherUid.equals(receiver))||(me.equals(receiver)&&otherUid.equals(caller)))){callChatListening=true;listenChat();}\n   else uiHandler.postDelayed(()->ensureChatThenListen(),850);\n  }).addOnFailureListener(e->{if(!closed&&!isFinishing())uiHandler.postDelayed(()->ensureChatThenListen(),850);});\n }\n "+p[b:]
           old='if(e!=null){runOnUiThread(()->status.setText("Call chat unavailable: "+e.getMessage()));return;}'
           assert p.count(old)==1
