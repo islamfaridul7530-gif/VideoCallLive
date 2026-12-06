@@ -866,9 +866,14 @@ exports.sendFreeOnlineFemaleHi = onCall(
       .where("gender", "==", "female")
       .where("online", "==", true)
       .limit(200).get();
-    const recipients = online.docs.filter(d => d.id !== uid &&
+    const candidates = online.docs.filter(d => d.id !== uid &&
       typeof d.get("lastSeenAt") === "number" && now - d.get("lastSeenAt") < 90000);
-    if (!recipients.length) throw new HttpsError("failed-precondition", "No female users are online right now.");
+    const checked = await Promise.all(candidates.map(async d => {
+      const [a,b] = await Promise.all([senderSnap.ref.collection("blocked").doc(d.id).get(),d.ref.collection("blocked").doc(uid).get()]);
+      return a.exists || b.exists ? null : d;
+    }));
+    const recipients = checked.filter(Boolean);
+    if (!recipients.length) throw new HttpsError("failed-precondition", "No available female users are online right now.");
     const senderName = String(senderSnap.get("displayName") || "Someone").slice(0, 80);
     const batch = db.batch();
     const messageRefs = [];
@@ -917,6 +922,13 @@ exports.sendFreeProfileReaction = onCall({region:"asia-south1"}, async request =
   if(typeof target!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target) || target===uid ||
      !(kind==="gift"?FREE_GIFTS:kind==="impression"?IMPRESSIONS:[]).includes(item))
     throw new HttpsError("invalid-argument","Invalid reaction");
+  const callId=request.data?.callId;
+  if(kind==="impression"){
+    if(typeof callId!=="string"|| !/^[A-Za-z0-9_-]{1,128}$/.test(callId)) throw new HttpsError("invalid-argument","Call required");
+    const call=await db.collection("calls").doc(callId).get();
+    const c=call.data();
+    if(!c||c.status!=="ended"||!c.answerSdp||!((c.callerId===uid&&c.receiverId===target)||(c.receiverId===uid&&c.callerId===target))) throw new HttpsError("failed-precondition","An ended answered call is required");
+  }
   const sender=db.collection("users").doc(uid), receiver=db.collection("users").doc(target);
   const day=new Date().toISOString().slice(0,10);
   const quota=sender.collection("reactionLimits").doc(day);
