@@ -801,8 +801,8 @@ jobs:
           g = gradle.read_text()
           if 'versionCode 83' not in g or 'versionName "83.0-forivox-install-version-fix"' not in g:
               raise SystemExit("Expected V83 version markers not found; refusing unsafe version change")
-          g = g.replace('versionCode 83', 'versionCode 89', 1)
-          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "89.0-free-social-block"', 1)
+          g = g.replace('versionCode 83', 'versionCode 90', 1)
+          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "90.0-home-call-chat"', 1)
           gradle.write_text(g)
 
           # Home: keep the existing Search UI untouched. Make the existing Followed tab
@@ -950,6 +950,26 @@ jobs:
           p=p.replace(anchor,' boolean feedbackOpened=false; @Override public void finish(){if(!feedbackOpened&&answered&&otherUid!=null&&callId!=null&&!isFinishing()){feedbackOpened=true;startActivity(new android.content.Intent(this,PublicProfileActivity.class).putExtra("otherUid",otherUid).putExtra("feedbackCallId",callId));}super.finish();}'+anchor,1)
           call.write_text(p)
           print("V89 profile social patch applied")
+
+          # V90: compact Home profile cards and server-confirmed call chat setup.
+          h=home.read_text()
+          a=h.index('FrameLayout card=new FrameLayout(this);GradientDrawable cardBg=')
+          b=h.index('Button call=new Button(this);',a)
+          h=h[:a]+"  FrameLayout card=new FrameLayout(this);GradientDrawable cardBg=Ui.bg(0xff21121b,Ui.dp(this,16));cardBg.setStroke(Ui.dp(this,1),0xff573044);card.setBackground(cardBg);card.setClipToOutline(true);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,Ui.dp(this,205),1);cp.setMargins(Ui.dp(this,4),Ui.dp(this,5),Ui.dp(this,4),Ui.dp(this,5));row.addView(card,cp);\n  String ph=d.getString(\"photoData\");if(ph==null||ph.isEmpty())ph=d.getString(\"photoUrl\");ImageView photo=new ImageView(this);photo.setBackgroundColor(0xff30202e);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);\n  android.graphics.Bitmap placeholder=android.graphics.Bitmap.createBitmap(160,130,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(placeholder);canvas.drawColor(0xff30202e);android.graphics.Paint paint=new android.graphics.Paint(3);paint.setColor(0xffa07998);canvas.drawCircle(80,43,19,paint);canvas.drawRoundRect(42,68,118,125,32,32,paint);photo.setImageBitmap(placeholder);ProfileImages.load(photo,ph,n);card.addView(photo,new FrameLayout.LayoutParams(-1,Ui.dp(this,145),Gravity.TOP));\n  TextView presence=label(on?\"● Online\":\"○ Offline\",10,on?0xff79e5a0:0xffe0d2dd);presence.setGravity(Gravity.CENTER);presence.setBackground(Ui.bg(0xdd171018,Ui.dp(this,12)));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(Ui.dp(this,66),Ui.dp(this,24),Gravity.TOP|Gravity.LEFT);pp.setMargins(Ui.dp(this,7),Ui.dp(this,7),0,0);card.addView(presence,pp);\n  TextView nm=label(n,14,Color.WHITE);nm.setTypeface(Typeface.DEFAULT,Typeface.BOLD);nm.setSingleLine(true);nm.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(-1,Ui.dp(this,24),Gravity.LEFT|Gravity.BOTTOM);np.setMargins(Ui.dp(this,9),0,Ui.dp(this,48),Ui.dp(this,31));card.addView(nm,np);\n  String detail=(country==null||country.trim().isEmpty()?\"Location not set\":country)+(age==null?\"\":\" · \"+age);TextView details=label(detail,10,0xffc6a9bc);details.setSingleLine(true);details.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams dp=new FrameLayout.LayoutParams(-1,Ui.dp(this,22),Gravity.LEFT|Gravity.BOTTOM);dp.setMargins(Ui.dp(this,9),0,Ui.dp(this,48),Ui.dp(this,7));card.addView(details,dp);\n  "+h[b:]
+          h=h.replace('Ui.dp(this,46),Ui.dp(this,46),Gravity.RIGHT|Gravity.BOTTOM','Ui.dp(this,38),Ui.dp(this,38),Gravity.RIGHT|Gravity.BOTTOM',1).replace('cbp.setMargins(0,0,Ui.dp(this,8),Ui.dp(this,14))','cbp.setMargins(0,0,Ui.dp(this,7),Ui.dp(this,10))',1)
+          home.write_text(h)
+          p=call.read_text()
+          anchor='boolean callChatListening=false;'
+          assert p.count(anchor)==1
+          p=p.replace(anchor,anchor+'int callChatAttempts=0,callChatReadRetries=0;',1)
+          a=p.index(' void ensureChatThenListen(){')
+          b=p.index(' void listenChat(){',a)
+          p=p[:a]+" void ensureChatThenListen(){\n  if(closed||callChatListening||callId==null||me==null||otherUid==null||me.equals(otherUid))return;\n  if(callChatAttempts++>=12){Toast.makeText(this,\"Call chat could not be authorized\",Toast.LENGTH_SHORT).show();return;}\n  db.collection(\"calls\").document(callId).get(Source.SERVER).addOnSuccessListener(d->{\n   if(closed||isFinishing())return;\n   String caller=d.getString(\"callerId\"),receiver=d.getString(\"receiverId\");\n   if(d.exists()&&((me.equals(caller)&&otherUid.equals(receiver))||(me.equals(receiver)&&otherUid.equals(caller)))){callChatListening=true;listenChat();}\n   else uiHandler.postDelayed(()->ensureChatThenListen(),850);\n  }).addOnFailureListener(e->{if(!closed&&!isFinishing())uiHandler.postDelayed(()->ensureChatThenListen(),850);});\n }\n "+p[b:]
+          old='if(e!=null){runOnUiThread(()->status.setText("Call chat unavailable: "+e.getMessage()));return;}'
+          assert p.count(old)==1
+          p=p.replace(old,'if(e!=null){if(callChatReadRetries++<3){callChatListening=false;callChatAttempts=0;uiHandler.postDelayed(()->ensureChatThenListen(),1000);}else Toast.makeText(this,"Call chat unavailable: "+e.getCode(),Toast.LENGTH_SHORT).show();return;}',1)
+          call.write_text(p)
+          print("V90 compact cards and server-confirmed call chat patch applied")
 
           # Firestore rules for the existing users/{uid}/following path and its
           # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
