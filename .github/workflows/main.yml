@@ -801,8 +801,8 @@ jobs:
           g = gradle.read_text()
           if 'versionCode 83' not in g or 'versionName "83.0-forivox-install-version-fix"' not in g:
               raise SystemExit("Expected V83 version markers not found; refusing unsafe version change")
-          g = g.replace('versionCode 83', 'versionCode 88', 1)
-          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "88.0-chat-keyboard-fix"', 1)
+          g = g.replace('versionCode 83', 'versionCode 89', 1)
+          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "89.0-free-social-block"', 1)
           gradle.write_text(g)
 
           # Home: keep the existing Search UI untouched. Make the existing Followed tab
@@ -916,6 +916,40 @@ jobs:
           '''+c[end:]
           c=c.replace('scroll.fullScroll(View.FOCUS_DOWN)','scroll.scrollTo(0,messages.getHeight())')
           chat.write_text(c)
+
+          # V89: free profile reactions and real block controls.
+          pub=next(root.rglob("PublicProfileActivity.java"))
+          p=pub.read_text()
+          a=p.index('Button gift=Ui.secondary(this,"🎁 View Gifts");')
+          b=p.index('Button chat=Ui.button(this,"💬 Chat");',a)
+          p=p[:a]+'FreeProfileSocial.add(this,content,id,me!=null&&!me.equals(id));Button block=Ui.secondary(this,"Block user");content.addView(block);'+p[b:]
+          anchor='Object gallery=profile.get("galleryUrls");'
+          assert p.count(anchor)==1
+          p=p.replace(anchor,'FreeProfileSocial.block(this,block,chat,call,id,me,n);'+anchor,1)
+          anchor='setContentView(shell);'
+          assert p.count(anchor)==1
+          p=p.replace(anchor,anchor+'String feedbackCall=getIntent().getStringExtra("feedbackCallId");if(feedbackCall!=null)FreeProfileSocial.impression(this,id,feedbackCall);',1)
+          pub.write_text(p)
+          (pub.parent/"FreeProfileSocial.java").write_text("package com.videocalllive.app;\nimport android.app.*;\nimport android.graphics.drawable.GradientDrawable;\nimport android.view.*;\nimport android.widget.*;\nimport com.google.firebase.auth.FirebaseAuth;\nimport com.google.firebase.firestore.*;\nimport com.google.firebase.functions.FirebaseFunctions;\nimport java.util.*;\npublic class FreeProfileSocial {\n static final String[] GIFTS={\"kiss\",\"rose\",\"teddy\",\"lipstick\",\"bouquet\",\"diamond\",\"watch\",\"crown\",\"car\"};\n static final String[] ICONS={\"💋\",\"🌹\",\"🧸\",\"💄\",\"💐\",\"💎\",\"⌚\",\"👑\",\"🚗\"};\n static final String[] TAGS={\"Beautiful Smile\",\"Sweet Voice\",\"Friendly\",\"Funny\",\"Beautiful Eyes\",\"Stylish\",\"Good Listener\",\"Talented\",\"Kind Hearted\",\"Cute\"};\n static GradientDrawable bg(Activity a){GradientDrawable d=new GradientDrawable();d.setColor(0xff21121b);d.setCornerRadius(Ui.dp(a,14));d.setStroke(Ui.dp(a,1),0xffa92c66);return d;}\n static DocumentReference user(String uid){return FirebaseFirestore.getInstance().collection(\"users\").document(uid);}\n static void send(Activity a,String uid,String kind,String item,String callId,View view,Runnable done){\n  view.setEnabled(false);Map<String,Object> data=new HashMap<>();data.put(\"targetUid\",uid);data.put(\"kind\",kind);data.put(\"item\",item);if(callId!=null)data.put(\"callId\",callId);\n  FirebaseFunctions.getInstance(\"asia-south1\").getHttpsCallable(\"sendFreeProfileReaction\").call(data).addOnSuccessListener(x->{view.setEnabled(true);view.setScaleX(0.82f);view.setScaleY(0.82f);view.animate().scaleX(1f).scaleY(1f).setDuration(300).start();Ui.toast(a,kind.equals(\"gift\")?\"Gift sent!\":\"Impression saved\");if(done!=null)done.run();}).addOnFailureListener(e->{view.setEnabled(true);Ui.toast(a,e.getMessage()==null?\"Unable to send\":e.getMessage());});\n }\n static void add(Activity a,LinearLayout parent,String uid,boolean sendable){\n  if(uid==null)return;section(a,parent,uid,\"gift\",GIFTS,ICONS,sendable);section(a,parent,uid,\"impression\",TAGS,null,false);\n }\n static void section(Activity a,LinearLayout parent,String uid,String kind,String[] items,String[] icons,boolean sendable){\n  parent.addView(Ui.title(a,kind.equals(\"gift\")?\"Received Gifts\":\"Impressions\"));\n  if(sendable)parent.addView(Ui.body(a,\"Tap a gift to send for free\"));\n  LinearLayout grid=new LinearLayout(a);grid.setOrientation(1);parent.addView(grid);TextView[] cards=new TextView[items.length];int cols=kind.equals(\"gift\")?3:2;\n  LinearLayout row=null;for(int i=0;i<items.length;i++){if(i%cols==0){row=new LinearLayout(a);row.setOrientation(0);grid.addView(row);}final int j=i;TextView t=new TextView(a);t.setGravity(Gravity.CENTER);t.setTextColor(0xffffc5e3);t.setTextSize(14);t.setBackground(bg(a));t.setPadding(4,8,4,8);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,Ui.dp(a,kind.equals(\"gift\")?85:56),1);lp.setMargins(4,4,4,4);row.addView(t,lp);cards[i]=t;t.setText(label(items[i],icons==null?null:icons[i],\"—\"));if(sendable)t.setOnClickListener(v->new AlertDialog.Builder(a,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(\"Send \"+items[j]+\"?\").setMessage(\"Free gift • no coins deducted\").setNegativeButton(\"Cancel\",null).setPositiveButton(\"Send\",(d,w)->send(a,uid,kind,items[j],null,t,()->refresh(uid,kind,items,icons,cards))).show());}\n  refresh(uid,kind,items,icons,cards);\n }\n static String label(String item,String icon,String count){return (icon==null?\"\":icon+\"\\n\")+item.substring(0,1).toUpperCase(Locale.ROOT)+item.substring(1)+\"  ·  \"+count;}\n static void refresh(String uid,String kind,String[] items,String[] icons,TextView[] cards){user(uid).collection(\"reactionStats\").document(kind).get().addOnSuccessListener(d->{for(int i=0;i<items.length;i++){Long n=d.getLong(items[i]);cards[i].setText(label(items[i],icons==null?null:icons[i],String.valueOf(n==null?0:n)));}});}\n static void impression(Activity a,String uid,String callId){if(uid==null||callId==null)return;new AlertDialog.Builder(a,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(\"Give an impression\").setItems(TAGS,(d,i)->{TextView token=new TextView(a);send(a,uid,\"impression\",TAGS[i],callId,token,null);}).setNegativeButton(\"Skip\",null).show();}\n static void block(Activity a,Button b,Button chat,Button call,String uid,String me,String name){\n  if(uid==null||me==null||uid.equals(me)){b.setEnabled(false);return;}DocumentReference ref=user(me).collection(\"blocked\").document(uid);b.setEnabled(false);chat.setEnabled(false);call.setEnabled(false);\n  Runnable refresh=()->ref.get(Source.SERVER).addOnSuccessListener(d->{boolean blocked=d.exists();b.setText(blocked?\"Unblock user\":\"Block user\");b.setEnabled(true);chat.setEnabled(!blocked);call.setEnabled(!blocked);}).addOnFailureListener(e->{b.setEnabled(true);Ui.toast(a,\"Unable to check block status\");});\n  refresh.run();b.setOnClickListener(v->{b.setEnabled(false);ref.get(Source.SERVER).addOnSuccessListener(d->{boolean blocked=d.exists();new AlertDialog.Builder(a,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setMessage(blocked?\"Unblock this user?\":\"Block this user from contacting you?\").setOnCancelListener(x->refresh.run()).setNegativeButton(\"Cancel\",(x,y)->refresh.run()).setPositiveButton(blocked?\"Unblock\":\"Block\",(x,y)->{com.google.android.gms.tasks.Task<Void> task;if(blocked)task=ref.delete();else{Map<String,Object> m=new HashMap<>();m.put(\"createdAt\",FieldValue.serverTimestamp());m.put(\"displayName\",name);task=ref.set(m);}task.addOnSuccessListener(z->{Ui.toast(a,blocked?\"Unblocked\":\"Blocked\");refresh.run();}).addOnFailureListener(e->{Ui.toast(a,\"Block update failed: \"+e.getMessage());refresh.run();});}).show();}).addOnFailureListener(e->{b.setEnabled(true);Ui.toast(a,\"Unable to check block status\");});});\n }\n static void blockedList(Activity a,LinearLayout parent){\n  String me=FirebaseAuth.getInstance().getUid();if(me==null)return;\n  ScrollView scroll=new ScrollView(a);LinearLayout list=new LinearLayout(a);list.setOrientation(1);scroll.addView(list);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));\n  user(me).collection(\"blocked\").addSnapshotListener(a,(q,e)->{list.removeAllViews();if(e!=null){list.addView(Ui.body(a,\"Unable to load blocked users\"));return;}if(q==null||q.isEmpty()){list.addView(Ui.body(a,\"No blocked users\"));return;}for(DocumentSnapshot d:q){String uid=d.getId();String n=d.getString(\"displayName\");TextView title=Ui.body(a,n==null?uid:n);list.addView(title);if(n==null)user(uid).get().addOnSuccessListener(u->{String label=u.getString(\"displayName\");if(label!=null)title.setText(label);});Button b=Ui.secondary(a,\"Unblock\");list.addView(b);b.setOnClickListener(v->new AlertDialog.Builder(a,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setMessage(\"Unblock this user?\").setNegativeButton(\"Cancel\",null).setPositiveButton(\"Unblock\",(x,y)->d.getReference().delete().addOnFailureListener(err->Ui.toast(a,\"Unblock failed\"))).show());}});\n }\n}\n")
+          settings=next(root.rglob("SimpleProfileOptionActivity.java"))
+          p=settings.read_text()
+          a=p.index('else if(type.equals("Blocked Users"))')
+          b=p.index('else if(type.equals("Help & Support"))',a)
+          p=p[:a]+'else if(type.equals("Blocked Users")){FreeProfileSocial.blockedList(this,r);}\n '+p[b:]
+          settings.write_text(p)
+          own=next(root.rglob("MyProfileActivity.java"))
+          p=own.read_text()
+          anchor='Button edit='
+          assert p.count(anchor)==1
+          p=p.replace(anchor,'FreeProfileSocial.add(this,r,FirebaseAuth.getInstance().getUid(),false);'+anchor,1)
+          own.write_text(p)
+          call=next(root.rglob("RealCallActivity.java"))
+          p=call.read_text()
+          anchor=' protected void onDestroy()'
+          assert p.count(anchor)==1
+          p=p.replace(anchor,' boolean feedbackOpened=false; @Override public void finish(){if(!feedbackOpened&&answered&&otherUid!=null&&callId!=null&&!isFinishing()){feedbackOpened=true;startActivity(new android.content.Intent(this,PublicProfileActivity.class).putExtra("otherUid",otherUid).putExtra("feedbackCallId",callId));}super.finish();}'+anchor,1)
+          call.write_text(p)
+          print("V89 profile social patch applied")
 
           # Firestore rules for the existing users/{uid}/following path and its
           # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
