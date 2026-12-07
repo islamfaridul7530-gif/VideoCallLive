@@ -957,3 +957,48 @@ exports.sendFreeProfileReaction = onCall({region:"asia-south1"}, async request =
   });
   return {success:true};
 });
+
+
+/* Private creator application: the client face check is advisory, not proof of identity. */
+exports.submitCreatorApplication = onCall({region:"asia-south1"}, async request => {
+  const uid=request.auth?.uid;
+  if(!uid || !request.auth.token.phone_number || uid===OWNER_ADMIN_UID)
+    throw new HttpsError("permission-denied","Verified phone account required");
+  const name=String(request.data?.name||"").trim(), country=String(request.data?.country||"").trim(),
+        bio=String(request.data?.bio||"").trim(), age=request.data?.age;
+  if(!name||name.length>100||!country||country.length>100||!bio||bio.length>1000||
+     !Number.isInteger(age)||age<18||age>100)
+    throw new HttpsError("invalid-argument","Invalid creator application");
+  const path="creatorApplications/"+uid+"/selfie.jpg";
+  const [exists]=await admin.storage().bucket().file(path).exists();
+  if(!exists) throw new HttpsError("failed-precondition","Selfie required");
+  const pub=db.collection("users").doc(uid), priv=db.collection("creatorApplications").doc(uid);
+  await db.runTransaction(async tx=>{
+    const [u,p]=await Promise.all([tx.get(pub),tx.get(priv)]);
+    if(!u.exists||u.get("gender")!=="female")throw new HttpsError("permission-denied","Creator account required");
+    if(["pending","approved"].includes(u.get("creatorApplicationStatus"))||
+       ["pending","approved"].includes(p.get("creatorApplicationStatus")))
+       throw new HttpsError("failed-precondition","Application already submitted");
+    tx.set(priv,{creatorName:name,creatorAge:age,country,creatorBio:bio,creatorSelfiePath:path,
+      creatorFaceDetected:false,creatorApplicationStatus:"pending",creatorApplicationSubmittedAt:admin.firestore.FieldValue.serverTimestamp()});
+    tx.update(pub,{creatorApplicationStatus:"pending",creatorStatus:"pending",creatorApproved:false});
+  });
+  return {success:true};
+});
+exports.reviewCreatorApplication = onCall({region:"asia-south1"}, async request=>{
+  if(request.auth?.uid!==OWNER_ADMIN_UID || request.auth.token.admin!==true)
+    throw new HttpsError("permission-denied","Admin access required");
+  const uid=request.data?.uid,status=request.data?.status;
+  if(typeof uid!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||uid===OWNER_ADMIN_UID||
+     !["approved","rejected"].includes(status))throw new HttpsError("invalid-argument","Invalid review");
+  const priv=db.collection("creatorApplications").doc(uid),pub=db.collection("users").doc(uid);
+  await db.runTransaction(async tx=>{
+    const [p,u]=await Promise.all([tx.get(priv),tx.get(pub)]);
+    if(!p.exists||!u.exists||p.get("creatorApplicationStatus")!=="pending")
+      throw new HttpsError("failed-precondition","Pending application required");
+    const stamp=admin.firestore.FieldValue.serverTimestamp();
+    tx.update(priv,{creatorApplicationStatus:status,creatorApplicationReviewedAt:stamp});
+    tx.update(pub,{creatorApplicationStatus:status,creatorStatus:status,creatorApproved:status==="approved",creatorApplicationReviewedAt:stamp});
+  });
+  return {success:true};
+});
