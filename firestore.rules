@@ -31,8 +31,19 @@ service cloud.firestore {
     // Users may only create/update their own user document.
     match /users/{uid} {
       allow read: if signedIn();
-      allow create: if isSelf(uid);
-      allow update: if isSelf(uid)
+      // Wallet balances, payouts and administrative status are server-controlled.
+      function protectedProfileFields() {
+        return ['coins', 'coinBalance', 'balance', 'earnings', 'creatorEarnings',
+                'totalEarnings', 'availableEarnings', 'pendingEarnings', 'withdrawableBalance',
+                'walletBalance', 'withdrawnAmount', 'isAdmin', 'admin', 'role',
+                'creatorApproved', 'creatorStatus', 'creatorApplicationStatus',
+                'creatorApplicationReviewedAt'];
+      }
+      allow create: if isSelf(uid)
+                    && !request.resource.data.keys().hasAny(protectedProfileFields());
+      allow update: if (isSelf(uid)
+                       && !request.resource.data.diff(resource.data).affectedKeys()
+                         .hasAny(protectedProfileFields()))
                     || (isOwnerAdmin()
                         && request.resource.data.diff(resource.data).affectedKeys()
                           .hasOnly(['creatorApplicationStatus', 'creatorStatus',
