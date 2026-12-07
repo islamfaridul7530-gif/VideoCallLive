@@ -447,12 +447,19 @@ exports.verifyCashfreePayment = onCall(
         );
       }
 
-      const successfulPayment =
-        payments.find(
-          (payment) =>
-            payment.payment_status ===
-            "SUCCESS"
-        );
+      const successfulPayment = payments.find(payment =>
+        payment.payment_status === "SUCCESS" &&
+        String(payment.order_id) === orderId &&
+        payment.payment_currency === "INR" &&
+        Number.isFinite(Number(payment.payment_amount)) &&
+        Math.round(Number(payment.payment_amount) * 100) === Math.round(Number(order.amount) * 100) &&
+        Number(order.amount) > 0 &&
+        String(payment.cf_payment_id || "").trim().length > 0
+      );
+
+      if (!successfulPayment && payments.some(p => p.payment_status === "SUCCESS")) {
+        throw new HttpsError("failed-precondition", "Payment details do not match the original order.");
+      }
 
       if (!successfulPayment) {
 
@@ -534,9 +541,12 @@ exports.verifyCashfreePayment = onCall(
               freshOrder.coins || 0
             );
 
-          const newCoins =
-            currentCoins +
-            coinsToAdd;
+          if (!Number.isSafeInteger(currentCoins) || currentCoins < 0 ||
+              !Number.isSafeInteger(coinsToAdd) || coinsToAdd <= 0 ||
+              !Number.isSafeInteger(currentCoins + coinsToAdd)) {
+            throw new HttpsError("failed-precondition", "Invalid stored wallet values; contact support.");
+          }
+          const newCoins = currentCoins + coinsToAdd;
 
           transaction.set(
 
@@ -544,6 +554,7 @@ exports.verifyCashfreePayment = onCall(
 
             {
               coins: newCoins,
+              coinBalance: newCoins,
 
               updatedAt:
                 admin.firestore.FieldValue
