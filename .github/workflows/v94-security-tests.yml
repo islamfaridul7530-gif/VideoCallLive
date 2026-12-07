@@ -23,4 +23,4 @@ jobs:
       - name: Install emulator test dependencies
         run: npm install --no-save --package-lock=false firebase@11 @firebase/rules-unit-testing@4 firebase-tools@14
       - name: Test rules in isolated demo project
-        run: npx firebase emulators:exec --only firestore --project demo-forivox-security "node security-tests/firestore-rules.test.mjs"
+        run: npx firebase emulators:exec --only firestore,storage --project demo-forivox-security "node security-tests/firestore-rules.test.mjs && node security-tests/storage-rules.test.mjs"
