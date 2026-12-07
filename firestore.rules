@@ -37,7 +37,10 @@ service cloud.firestore {
                 'totalEarnings', 'availableEarnings', 'pendingEarnings', 'withdrawableBalance',
                 'walletBalance', 'withdrawnAmount', 'isAdmin', 'admin', 'role',
                 'creatorApproved', 'creatorStatus', 'creatorApplicationStatus',
-                'creatorApplicationReviewedAt'];
+                'creatorApplicationReviewedAt', 'creatorSelfiePath', 'creatorFaceDetected',
+                'creatorApplicationSubmittedAt', 'creatorAge', 'creatorBio',
+                'bankAccount', 'bankAccountNumber', 'accountNumber', 'ifsc', 'ifscCode',
+                'bankDetails', 'phoneNumber', 'phone'];
       }
       allow create: if isSelf(uid)
                     && !request.resource.data.keys().hasAny(protectedProfileFields());
@@ -171,6 +174,18 @@ service cloud.firestore {
                       && parentCall().receiverId == request.auth.uid;
         allow update, delete: if false;
       }
+    }
+
+    // Sensitive creator verification data must not be stored in discoverable profiles.
+    match /creatorApplications/{uid} {
+      allow get: if isSelf(uid) || isOwnerAdmin();
+      allow list: if isOwnerAdmin();
+      allow write: if false;
+    }
+
+    match /privateUsers/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
     }
 
     // Payment orders are created/updated by trusted Cloud Functions only.
