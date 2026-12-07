@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - security/v94-audit
   workflow_dispatch:
 
 jobs:
@@ -1084,6 +1085,7 @@ jobs:
           PY
 
       - name: Deploy Firestore Follow rules to Firebase
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
@@ -1181,6 +1183,7 @@ jobs:
           echo "V55 launcher icon and app label resource checks passed."
 
       - name: Restore signing keystore
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -1193,6 +1196,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
 
       - name: Sign APK
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1206,6 +1210,7 @@ jobs:
           "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V55.apk             signed/FORIVOX-V55-aligned.apk
 
       - name: Sign Android App Bundle
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1217,6 +1222,7 @@ jobs:
           jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V55.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
@@ -1229,6 +1235,7 @@ jobs:
           echo "AAB signature verified"
 
       - name: Verify signed APK
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
@@ -1237,6 +1244,7 @@ jobs:
           "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V55.apk
 
       - name: Upload signed APK
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: FORIVOX-V55-Android-APK
@@ -1245,9 +1253,19 @@ jobs:
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: FORIVOX-V55-Play-Store-AAB
           path: signed/FORIVOX-V55.aab
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload unsigned V94 security branch APK for build verification
+        if: github.ref == 'refs/heads/security/v94-audit'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FORIVOX-V94-Unsigned-Compile-Check
+          path: ${{ env.UNSIGNED_APK }}
+          if-no-files-found: error
+          retention-days: 7
