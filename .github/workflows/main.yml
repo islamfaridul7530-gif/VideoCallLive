@@ -801,8 +801,8 @@ jobs:
           g = gradle.read_text()
           if 'versionCode 83' not in g or 'versionName "83.0-forivox-install-version-fix"' not in g:
               raise SystemExit("Expected V83 version markers not found; refusing unsafe version change")
-          g = g.replace('versionCode 83', 'versionCode 90', 1)
-          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "90.0-home-call-chat"', 1)
+          g = g.replace('versionCode 83', 'versionCode 91', 1)
+          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "91.0-call-sdp-order"', 1)
           gradle.write_text(g)
 
           # Home: keep the existing Search UI untouched. Make the existing Followed tab
@@ -970,6 +970,32 @@ jobs:
           p=p.replace(old,'if(e!=null){if(callChatReadRetries++<3){callChatListening=false;callChatAttempts=0;uiHandler.postDelayed(()->ensureChatThenListen(),1000);}else Toast.makeText(this,"Call chat unavailable: "+e.getCode(),Toast.LENGTH_SHORT).show();return;}',1)
           call.write_text(p)
           print("V90 compact cards and server-confirmed call chat patch applied")
+
+          # V91: order SDP callbacks correctly; preserve existing media and access rules.
+          rtcfile=next(root.rglob("WebRtcClient.java"))
+          w=rtcfile.read_text()
+          old='pc.setLocalDescription(new SimpleSdp(),s);out.onCreateSuccess(s);'
+          assert w.count(old)==2, "Local SDP anchors missing"
+          w=w.replace(old,'pc.setLocalDescription(new SimpleSdp(){public void onSetSuccess(){out.onCreateSuccess(s);}public void onSetFailure(String e){out.onCreateFailure(e);}},s);')
+          a=w.index(' public void remote(String type,String sdp){')
+          b=w.index(' public void ice(',a)
+          w=w[:a]+''' public void remote(String type,String sdp){remote(type,sdp,()->{},e->android.util.Log.e("FORIVOX","Remote SDP failed: "+e));}
+          public void remote(String type,String sdp,Runnable ready,java.util.function.Consumer<String> failed){pc.setRemoteDescription(new SimpleSdp(){public void onSetSuccess(){synchronized(pendingIce){remoteReady=true;for(IceCandidate c:pendingIce)pc.addIceCandidate(c);pendingIce.clear();}ready.run();}public void onSetFailure(String e){failed.accept(e);}},new SessionDescription("offer".equals(type)?SessionDescription.Type.OFFER:SessionDescription.Type.ANSWER,sdp));}
+          '''+w[b:]
+          rtcfile.write_text(w)
+          p=call.read_text()
+          old='answered=true;rtc.remote("offer",offer);rtc.answer('
+          assert p.count(old)==1
+          p=p.replace(old,'answered=true;rtc.remote("offer",offer,()->rtc.answer(',1)
+          old='runOnUiThread(()->status.setText("Answer failed: "+error));}});});}'
+          assert p.count(old)==1
+          p=p.replace(old,'runOnUiThread(()->status.setText("Answer failed: "+error));}}),error->runOnUiThread(()->status.setText("Remote offer failed: "+error)));});}',1)
+          old='answered=true;rtc.remote("answer",a);'
+          assert p.count(old)==1
+          p=p.replace(old,'answered=true;rtc.remote("answer",a,()->{},error->runOnUiThread(()->status.setText("Remote answer failed: "+error)));',1)
+          p=p.replace('runOnUiThread(()->status.setText("Call error"));','runOnUiThread(()->status.setText("Call signaling: "+e.getCode()));')
+          call.write_text(p)
+          print("V91 SDP sequencing patch applied")
 
           # Firestore rules for the existing users/{uid}/following path and its
           # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
