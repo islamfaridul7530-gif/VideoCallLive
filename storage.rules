@@ -1,0 +1,23 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function reviewer() { return signedIn() && request.auth.token.admin == true; }
+    function validImage() {
+      return request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+    match /profilePhotos/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if owner(uid) && validImage();
+      allow delete: if owner(uid);
+    }
+    match /creatorApplications/{uid}/{fileName} {
+      allow read: if owner(uid) || reviewer();
+      allow create, update: if owner(uid) && fileName == 'selfie.jpg' && validImage();
+      allow delete: if false;
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}
