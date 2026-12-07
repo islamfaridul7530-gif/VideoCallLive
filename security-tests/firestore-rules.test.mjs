@@ -15,6 +15,8 @@ try {
     await setDoc(doc(db,"chats","alice_bob","messages","m1"),{senderId:"alice",text:"hello"});
     await setDoc(doc(db,"paymentOrders","order1"),{uid:"alice",status:"CREATED"});
     await setDoc(doc(db,"users","bob","reactionStats","gift"),{rose:1});
+    await setDoc(doc(db,"creatorApplications","alice"),{creatorApplicationStatus:"pending",creatorSelfiePath:"creatorApplications/alice/selfie.jpg"});
+    await setDoc(doc(db,"privateUsers","alice"),{testPrivateField:"private"});
   });
   const alice=env.authenticatedContext("alice").firestore();
   const bob=env.authenticatedContext("bob").firestore();
@@ -36,5 +38,13 @@ try {
   await assertFails(updateDoc(doc(alice,"users","bob","reactionStats","gift"),{rose:999}));
   await assertSucceeds(setDoc(doc(bob,"users","bob","blocked","alice"),{displayName:"Alice"}));
   await assertFails(setDoc(doc(alice,"chats","alice_bob","messages","m2"),{senderId:"alice",text:"blocked"}));
+  await assertSucceeds(getDoc(doc(alice,"creatorApplications","alice")));
+  await assertFails(getDoc(doc(bob,"creatorApplications","alice")));
+  await assertFails(getDoc(doc(anon,"creatorApplications","alice")));
+  await assertFails(updateDoc(doc(alice,"creatorApplications","alice"),{creatorApplicationStatus:"approved"}));
+  await assertSucceeds(getDoc(doc(alice,"privateUsers","alice")));
+  await assertFails(getDoc(doc(bob,"privateUsers","alice")));
+  await assertFails(updateDoc(doc(alice,"users","alice"),{bankAccountNumber:"123"}));
+  await assertFails(updateDoc(doc(alice,"users","alice"),{creatorSelfiePath:"test"}));
   console.log("Security rule regression assertions passed");
 } finally { await env.cleanup(); }
