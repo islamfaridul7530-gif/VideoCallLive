@@ -801,8 +801,8 @@ jobs:
           g = gradle.read_text()
           if 'versionCode 83' not in g or 'versionName "83.0-forivox-install-version-fix"' not in g:
               raise SystemExit("Expected V83 version markers not found; refusing unsafe version change")
-          g = g.replace('versionCode 83', 'versionCode 91', 1)
-          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "91.0-call-sdp-order"', 1)
+          g = g.replace('versionCode 83', 'versionCode 92', 1)
+          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "92.0-low-latency-media"', 1)
           gradle.write_text(g)
 
           # Home: keep the existing Search UI untouched. Make the existing Followed tab
@@ -996,6 +996,20 @@ jobs:
           p=p.replace('runOnUiThread(()->status.setText("Call error"));','runOnUiThread(()->status.setText("Call signaling: "+e.getCode()));')
           call.write_text(p)
           print("V91 SDP sequencing patch applied")
+
+          # V92: reduce media bandwidth and permit congestion control to lower video rate.
+          w=rtcfile.read_text()
+          old='capturer.startCapture(1280,720,30)'
+          assert w.count(old)==1, "Camera format anchor missing"
+          w=w.replace(old,'capturer.startCapture(640,480,24)',1)
+          old='encoding.maxBitrateBps=4500000;encoding.minBitrateBps=600000;encoding.maxFramerate=30;'
+          assert w.count(old)==1, "Video bandwidth anchor missing"
+          w=w.replace(old,'encoding.maxBitrateBps=850000;encoding.minBitrateBps=null;encoding.maxFramerate=24;',1)
+          old='videoSender.setParameters(params);'
+          assert w.count(old)==1
+          w=w.replace(old,'if(!videoSender.setParameters(params))android.util.Log.w("FORIVOX","Video bandwidth configuration rejected");',1)
+          rtcfile.write_text(w)
+          print("V92 low latency media settings applied")
 
           # Firestore rules for the existing users/{uid}/following path and its
           # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
