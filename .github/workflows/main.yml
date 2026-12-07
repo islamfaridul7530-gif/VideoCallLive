@@ -801,8 +801,8 @@ jobs:
           g = gradle.read_text()
           if 'versionCode 83' not in g or 'versionName "83.0-forivox-install-version-fix"' not in g:
               raise SystemExit("Expected V83 version markers not found; refusing unsafe version change")
-          g = g.replace('versionCode 83', 'versionCode 93', 1)
-          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "93.0-approved-home-cards"', 1)
+          g = g.replace('versionCode 83', 'versionCode 94', 1)
+          g = g.replace('versionName "83.0-forivox-install-version-fix"', 'versionName "94.0-security-privacy"', 1)
           gradle.write_text(g)
 
           # Home: keep the existing Search UI untouched. Make the existing Followed tab
@@ -1025,6 +1025,34 @@ jobs:
           home.write_text(h)
           (home.parent/"HomeCardArt.java").write_text("package com.videocalllive.app;\nimport android.graphics.*;\nimport android.graphics.drawable.GradientDrawable;\nimport android.content.Context;\nimport android.view.View;\nimport android.widget.FrameLayout;\npublic final class HomeCardArt {\n public static Bitmap avatar(boolean female){\n  Bitmap b=Bitmap.createBitmap(360,300,Bitmap.Config.ARGB_8888);\n  Canvas c=new Canvas(b);Paint p=new Paint(3);\n  p.setShader(new LinearGradient(0,0,360,300,new int[]{0xff291936,0xff42224e,0xff31152d},null,Shader.TileMode.CLAMP));c.drawRect(0,0,360,300,p);p.setShader(null);\n  p.setShader(new LinearGradient(95,20,265,235,0xffa34caa,0xff48265e,Shader.TileMode.CLAMP));c.drawCircle(180,135,96,p);p.setShader(null);\n  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xffc775cb);c.drawCircle(180,135,96,p);p.setStyle(Paint.Style.FILL);\n  if(female){p.setColor(0xff39203e);Path hair=new Path();hair.moveTo(126,110);hair.cubicTo(111,45,248,28,238,116);hair.cubicTo(237,149,253,173,260,197);hair.cubicTo(213,219,151,218,105,191);hair.cubicTo(125,164,121,134,126,110);hair.close();c.drawPath(hair,p);}\n  p.setColor(0xffecb0ad);c.drawRoundRect(164,145,196,195,12,12,p);c.drawOval(143,79,217,164,p);\n  p.setColor(female?0xff39203e:0xff302238);Path top=new Path();top.moveTo(141,112);top.cubicTo(129,46,230,45,222,111);top.cubicTo(196,107,178,88,171,78);top.cubicTo(160,98,148,105,141,112);top.close();c.drawPath(top,p);\n  p.setShader(new LinearGradient(120,170,230,245,0xfff153a5,0xffa82d7d,Shader.TileMode.CLAMP));Path body=new Path();body.moveTo(101,236);body.cubicTo(104,194,128,177,165,173);body.quadTo(180,195,195,173);body.cubicTo(232,177,256,194,259,236);body.close();c.drawPath(body,p);p.setShader(null);\n  p.setColor(0xff63245b);Path wave=new Path();wave.moveTo(0,203);wave.cubicTo(90,234,149,266,223,237);wave.quadTo(302,203,360,194);wave.lineTo(360,300);wave.lineTo(0,300);wave.close();c.drawPath(wave,p);return b;\n }\n public static void finishCard(android.app.Activity ctx,FrameLayout card){\n  GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff392045,0xff261323});base.setCornerRadius(Ui.dp(ctx,16));card.setBackground(base);\n  GradientDrawable fade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x000e0716,0x000e0716,0xcc1a0e20,0xff211121});fade.setCornerRadius(Ui.dp(ctx,16));View shade=new View(ctx);shade.setBackground(fade);shade.setClickable(false);card.addView(shade,1,new FrameLayout.LayoutParams(-1,-1));\n  GradientDrawable line=new GradientDrawable();line.setColor(Color.TRANSPARENT);line.setCornerRadius(Ui.dp(ctx,16));line.setStroke(Ui.dp(ctx,1),0xffff78c4);card.setForeground(line);\n }\n}\n")
           print("V93 approved profile card artwork applied; header, search, banner, tabs and nav unchanged.")
+
+          # V94: creator verification uses restricted backend records, not public user documents.
+          ca=next(root.rglob("CreatorApplicationActivity.java"))
+          c=ca.read_text()
+          a=c.index('        ref.putBytes(bytes)')
+          b=c.index('          }).addOnFailureListener(e->{submit.setEnabled(true);',a)
+          c=c[:a]+'''        com.google.firebase.storage.StorageMetadata metadata=new com.google.firebase.storage.StorageMetadata.Builder().setContentType("image/jpeg").build();
+                  ref.putBytes(bytes,metadata).addOnSuccessListener(upload->{
+                    Map<String,Object> data=new HashMap<>();data.put("name",name);data.put("age",age);data.put("country",country);data.put("bio",bio);
+                    com.google.firebase.functions.FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("submitCreatorApplication").call(data).addOnSuccessListener(v->{prefs.edit().putString("creator_status","pending").apply();Ui.toast(this,"Application submitted");recreate();}).addOnFailureListener(e->{submit.setEnabled(true);submit.setText("Verify Face & Submit Application");Ui.toast(this,"Application save failed: "+e.getMessage());});
+          '''+c[b:]
+          ca.write_text(c)
+          ar=next(root.rglob("AdminReviewActivity.java"))
+          c=ar.read_text()
+          old='db.collection("users").whereEqualTo("creatorApplicationStatus","pending")'
+          assert c.count(old)==1
+          c=c.replace(old,'db.collection("creatorApplications").whereEqualTo("creatorApplicationStatus","pending")',1)
+          a=c.index('FirebaseStorage.getInstance().getReference().child(path).getDownloadUrl()')
+          b=c.index('}else{card.addView(Ui.body(this,"No selfie',a)
+          c=c[:a]+'''FirebaseStorage.getInstance().getReference().child(path).getBytes(10L*1024*1024).addOnSuccessListener(bytes->{Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);photo.setImageBitmap(bitmap);}).addOnFailureListener(e->Ui.toast(this,"Selfie unavailable. Check admin permissions."));'''+c[b:]
+          a=c.index(' private void setStatus(')
+          c=c[:a]+''' private void setStatus(String uid,String status){Map<String,Object> data=new HashMap<>();data.put("uid",uid);data.put("status",status);com.google.firebase.functions.FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("reviewCreatorApplication").call(data).addOnSuccessListener(v->{Ui.toast(this,"Application "+status);load();}).addOnFailureListener(e->Ui.toast(this,"Review failed: "+e.getMessage()));}
+          }'''
+          old='setContentView(outer);load();'
+          assert c.count(old)==1
+          c=c.replace(old,'setContentView(outer);com.google.firebase.functions.FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("bootstrapAdmin").call().continueWithTask(t->{if(!t.isSuccessful())throw t.getException();return FirebaseAuth.getInstance().getCurrentUser().getIdToken(true);}).addOnSuccessListener(t->load()).addOnFailureListener(e->Ui.toast(this,"Admin verification failed"));',1)
+          ar.write_text(c)
+          print("V94 private creator flow applied")
 
           # Firestore rules for the existing users/{uid}/following path and its
           # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
