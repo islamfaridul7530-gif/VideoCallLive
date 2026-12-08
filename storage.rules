@@ -3,7 +3,7 @@ service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
     function owner(uid) { return signedIn() && request.auth.uid == uid; }
-    function reviewer() { return signedIn() && request.auth.token.admin == true; }
+    function reviewer() { return signedIn() && request.auth.uid == 'cmnDofW7OcYP2FvTV2KA1uTARM22' && request.auth.token.keys().hasAll(['admin']) && request.auth.token.admin == true; }
     function validImage() {
       return request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
