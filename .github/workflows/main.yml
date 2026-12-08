@@ -1055,6 +1055,25 @@ jobs:
           ar.write_text(c)
           print("V94 private creator flow applied")
 
+          # V94: install production Play Integrity provider before Firebase requests.
+          g=gradle.read_text()
+          dep=" implementation 'com.google.firebase:firebase-auth'"
+          assert g.count(dep)==1
+          g=g.replace(dep,dep+"\n implementation 'com.google.firebase:firebase-appcheck-playintegrity'",1)
+          gradle.write_text(g)
+          app=next(root.rglob("CrashApplication.java"))
+          c=app.read_text()
+          anchor="super.onCreate();"
+          assert c.count(anchor)==1
+          c=c.replace(anchor,anchor+''' 
+            try {
+              if(com.google.firebase.FirebaseApp.getApps(this).isEmpty()) com.google.firebase.FirebaseApp.initializeApp(this);
+              com.google.firebase.appcheck.FirebaseAppCheck.getInstance().installAppCheckProviderFactory(com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory.getInstance());
+            } catch (Exception ex) {android.util.Log.w("FORIVOX","App Check initialization unavailable",ex);}
+          ''',1)
+          app.write_text(c)
+          print("V94 Play Integrity provider installed; console enforcement deliberately not changed")
+
           # Firestore rules for the existing users/{uid}/following path and its
           # reverse users/{uid}/followers count mirror. Other user data rules stay unchanged.
           r = rules.read_text()
