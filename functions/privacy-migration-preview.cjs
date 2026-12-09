@@ -37,8 +37,8 @@ const stats={users:0,creatorCandidates:0,creatorConflicts:0,creatorWithoutSelfie
    if(typeof d.creatorSelfiePath!=="string"||!d.creatorSelfiePath.startsWith("creatorApplications/"+u.id+"/")||d.creatorSelfiePath.includes("..")){
     stats.creatorUnexpectedPath++;continue;
    }
-   const bucket=admin.storage().bucket(PROJECT+".appspot.com");
-   // The actual bucket may differ. Report probe as unresolved rather than guessing another bucket.
+   const bucket=admin.storage().bucket("videocalllive-bcd7c.firebasestorage.app");
+   // Bucket verified against the Android Firebase project configuration.
    try{const [exists]=await bucket.file(d.creatorSelfiePath).exists();if(!exists)stats.creatorMissingStorageObject++;}
    catch{stats.creatorMissingStorageObject++;}
   }
