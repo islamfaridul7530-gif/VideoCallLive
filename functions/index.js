@@ -798,6 +798,21 @@ exports.deleteMyAccount = onCall(
 // The Android app stores FCM registration tokens in users/{uid}.fcmTokens.
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 
+// During the migration, prefer the private device record. Legacy fallback keeps
+// existing notifications working until all clients use the new registration path.
+async function readNotificationTokens(uid) {
+  const privateRef = db.collection("privateUsers").doc(uid);
+  const privateSnap = await privateRef.get();
+  const publicRef = db.collection("users").doc(uid);
+  const raw = privateSnap.get("fcmTokens");
+  const source = Array.isArray(raw) ? privateRef : publicRef;
+  const values = Array.isArray(raw) ? raw : (await publicRef.get()).get("fcmTokens");
+  const tokens = Array.isArray(values)
+    ? [...new Set(values.filter(t => typeof t === "string" && t.length > 20 && t.length <= 4096))].slice(0, 500)
+    : [];
+  return {source,tokens};
+}
+
 exports.chatMessageNotification = onDocumentCreated(
   {
     document: "chats/{chatId}/messages/{messageId}",
@@ -822,12 +837,7 @@ exports.chatMessageNotification = onDocumentCreated(
         !participants.includes(senderId) || !participants.includes(receiverId) ||
         senderBlock.exists || receiverBlock.exists) return;
 
-    const userRef = db.collection("users").doc(receiverId);
-    const userSnap = await userRef.get();
-    const rawTokens = userSnap.get("fcmTokens");
-    const tokens = Array.isArray(rawTokens)
-      ? [...new Set(rawTokens.filter((token) => typeof token === "string" && token.length > 20))]
-      : [];
+    const {source: userRef,tokens} = await readNotificationTokens(receiverId);
     if (!tokens.length) return;
 
     const senderSnap = await db.collection("users").doc(senderId).get();
@@ -916,10 +926,10 @@ exports.sendFreeOnlineFemaleHi = onCall(
     }
     batch.set(claimRef, { freeHiBroadcastUsed: true, freeHiBroadcastAt: admin.firestore.FieldValue.serverTimestamp(), freeHiBroadcastCount: recipients.length }, { merge: true });
     await batch.commit();
-    const tokenSnaps = await Promise.all(messageRefs.map(x => x.ref.get()));
+    const tokenSnaps = await Promise.all(messageRefs.map(x => readNotificationTokens(x.uid)));
     const sendJobs = [];
     for (let i = 0; i < tokenSnaps.length; i++) {
-      const tokens = tokenSnaps[i].get("fcmTokens");
+      const tokens = tokenSnaps[i].tokens;
       if (Array.isArray(tokens) && tokens.length) {
         sendJobs.push(admin.messaging().sendEachForMulticast({
           tokens: [...new Set(tokens.filter(t => typeof t === "string" && t.length > 20))],
