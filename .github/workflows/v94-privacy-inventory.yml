@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/v94-privacy-inventory.yml'
       - 'functions/privacy-inventory.cjs'
+      - 'functions/privacy-migration-preview.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,3 +36,4 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
           unset FIREBASE_SERVICE_ACCOUNT
           node privacy-inventory.cjs
+          node privacy-migration-preview.cjs
