@@ -1103,6 +1103,22 @@ jobs:
           print("V84 Follow completion applied. Existing Search UI and unrelated features were left unchanged.")
           PY
 
+      - name: V94 private-field compatibility inventory
+        if: github.ref == 'refs/heads/security/v94-audit'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          fields = ["fcmTokens","phone","phoneNumber","email","creatorName","creatorAge","creatorBio","creatorSelfiePath","creatorFaceDetected","creatorApplicationSubmittedAt","creatorApplicationStatus","creatorStatus","creatorApproved","coins","coinBalance","earnings","creatorEarnings"]
+          for p in sorted(Path("extracted").rglob("*.java")):
+              for no,line in enumerate(p.read_text(errors="replace").splitlines(),1):
+                  hits = [field for field in fields if ('"'+field+'"') in line]
+                  if hits:
+                      ops = sorted(set(re.findall(r'\b(?:put|set|update|getString|getLong|getBoolean|get|arrayUnion|arrayRemove|whereEqualTo|addSnapshotListener)\s*\(',line)))
+                      print(f"{p.name}:{no} fields={','.join(hits)} operations={','.join(ops)}")
+          PY
+
       - name: Deploy Firestore Follow rules to Firebase
         if: github.ref == 'refs/heads/main'
         shell: bash
