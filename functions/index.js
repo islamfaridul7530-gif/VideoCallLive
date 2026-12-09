@@ -798,15 +798,15 @@ exports.deleteMyAccount = onCall(
 // The Android app stores FCM registration tokens in users/{uid}.fcmTokens.
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 
-// During the migration, prefer the private device record. Legacy fallback keeps
-// existing notifications working until all clients use the new registration path.
+// While legacy clients may still update public tokens, prefer the current legacy
+// record. Once public tokens are removed in the cutover, read the private record.
 async function readNotificationTokens(uid) {
   const privateRef = db.collection("privateUsers").doc(uid);
-  const privateSnap = await privateRef.get();
   const publicRef = db.collection("users").doc(uid);
-  const raw = privateSnap.get("fcmTokens");
-  const source = Array.isArray(raw) ? privateRef : publicRef;
-  const values = Array.isArray(raw) ? raw : (await publicRef.get()).get("fcmTokens");
+  const [publicSnap,privateSnap] = await Promise.all([publicRef.get(),privateRef.get()]);
+  const legacy = publicSnap.get("fcmTokens");
+  const source = Array.isArray(legacy) ? publicRef : privateRef;
+  const values = Array.isArray(legacy) ? legacy : privateSnap.get("fcmTokens");
   const tokens = Array.isArray(values)
     ? [...new Set(values.filter(t => typeof t === "string" && t.length > 20 && t.length <= 4096))].slice(0, 500)
     : [];
