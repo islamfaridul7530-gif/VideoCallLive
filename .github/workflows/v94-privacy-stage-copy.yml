@@ -1,0 +1,39 @@
+name: V94 Private Data Safe Copy
+on:
+  push:
+    branches: [security/v94-audit]
+    paths:
+      - '.github/workflows/v94-privacy-stage-copy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: v94-privacy-copy
+  cancel-in-progress: false
+jobs:
+  copy-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: functions
+        run: npm install --ignore-scripts
+      - name: Preserve legacy private records without deleting originals
+        working-directory: functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_CLOUD_PROJECT: videocalllive-bcd7c
+          PRIVACY_STAGE_COPY: 'yes'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT"
+          umask 077
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/v94-copy-credentials.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset FIREBASE_SERVICE_ACCOUNT
+          node privacy-stage-copy.cjs
