@@ -642,7 +642,7 @@ jobs:
           print("V53 version 53, compileSdk 36, targetSdk 36 confirmed.")
           print(f"Created source archive: {out}")
           PY
-          sed -i 's/FORIVOX-V55-aligned.apk/FORIVOX-V55-aligned.apk/g; s/FORIVOX-V55.apk/FORIVOX-V55.apk/g' .github/workflows/main.yml
+          sed -i 's/FORIVOX-V94-aligned.apk/FORIVOX-V94-aligned.apk/g; s/FORIVOX-V94.apk/FORIVOX-V94.apk/g' .github/workflows/main.yml
 
       - name: Set V55 install version
         shell: bash
@@ -1202,7 +1202,7 @@ jobs:
           echo "V55 launcher icon and app label resource checks passed."
 
       - name: Restore signing keystore
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -1215,7 +1215,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
 
       - name: Sign APK
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1225,11 +1225,11 @@ jobs:
           set -euo pipefail
           mkdir -p signed
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V55-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V55.apk             signed/FORIVOX-V55-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V94-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V94.apk             signed/FORIVOX-V94-aligned.apk
 
       - name: Sign Android App Bundle
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1237,15 +1237,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp "$UNSIGNED_AAB" signed/FORIVOX-V55.aab
-          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V55.aab "$KEY_ALIAS"
+          cp "$UNSIGNED_AAB" signed/FORIVOX-V94.aab
+          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V94.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         shell: bash
         run: |
           set -euo pipefail
-          jarsigner -verify -verbose signed/FORIVOX-V55.aab > /tmp/aab-verify.txt 2>&1
+          jarsigner -verify -verbose signed/FORIVOX-V94.aab > /tmp/aab-verify.txt 2>&1
           cat /tmp/aab-verify.txt | tail -30
           if ! grep -qi "jar verified" /tmp/aab-verify.txt; then
             echo "ERROR: jarsigner did not confirm the AAB signature"
@@ -1254,29 +1254,29 @@ jobs:
           echo "AAB signature verified"
 
       - name: Verify signed APK
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         shell: bash
         run: |
           set -euo pipefail
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V55.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V55.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V94.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V94.apk
 
       - name: Upload signed APK
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V55-Android-APK
-          path: signed/FORIVOX-V55.apk
+          name: FORIVOX-V94-Android-APK
+          path: signed/FORIVOX-V94.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V55-Play-Store-AAB
-          path: signed/FORIVOX-V55.aab
+          name: FORIVOX-V94-Play-Store-AAB
+          path: signed/FORIVOX-V94.aab
           if-no-files-found: error
           retention-days: 30
 
