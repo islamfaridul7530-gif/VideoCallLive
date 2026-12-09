@@ -809,7 +809,18 @@ exports.chatMessageNotification = onDocumentCreated(
     const receiverId = String(message.receiverId || "");
     const senderId = String(message.senderId || "");
     const body = String(message.text || "").trim();
-    if (!receiverId || !senderId || receiverId === senderId || !body) return;
+    if (!receiverId || !senderId || receiverId === senderId || !body ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(receiverId) ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(senderId)) return;
+    const [chat, senderBlock, receiverBlock] = await Promise.all([
+      db.collection("chats").doc(event.params.chatId).get(),
+      db.collection("users").doc(senderId).collection("blocked").doc(receiverId).get(),
+      db.collection("users").doc(receiverId).collection("blocked").doc(senderId).get()
+    ]);
+    const participants = chat.get("participants");
+    if (!Array.isArray(participants) || participants.length !== 2 ||
+        !participants.includes(senderId) || !participants.includes(receiverId) ||
+        senderBlock.exists || receiverBlock.exists) return;
 
     const userRef = db.collection("users").doc(receiverId);
     const userSnap = await userRef.get();
