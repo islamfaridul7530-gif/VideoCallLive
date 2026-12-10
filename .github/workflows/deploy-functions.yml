@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'firestore.rules'
+      - 'storage.rules'
       - 'firebase.json'
       - 'functions/**'
       - 'index.js'
@@ -13,6 +14,8 @@ on:
 
 jobs:
   deploy:
+    # Security branches may compile/test but must never deploy production rules.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
@@ -56,4 +59,4 @@ jobs:
           printf '%s' "$CASHFREE_SECRET_KEY" | firebase functions:secrets:set CASHFREE_SECRET_KEY --project videocalllive-bcd7c --data-file=-
 
       - name: Deploy Firebase Functions
-        run: firebase deploy --only functions,firestore:rules --project videocalllive-bcd7c --non-interactive
+        run: firebase deploy --only functions,firestore:rules,storage:rules --project videocalllive-bcd7c --non-interactive
