@@ -20,6 +20,8 @@ jobs:
           java-version: '21'
       - name: Validate backend syntax
         run: node --check functions/index.js
+      - name: Test notification token compatibility
+        run: node --test security-tests/notification-tokens.test.mjs
       - name: Install emulator test dependencies
         run: npm install --no-save --package-lock=false firebase@11 @firebase/rules-unit-testing@4 firebase-tools@14
       - name: Test rules in isolated demo project
