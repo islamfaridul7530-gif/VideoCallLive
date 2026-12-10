@@ -18,7 +18,6 @@ function prepareLegacyCopies(publicData,privateData,creatorData,verifiedSelfie) 
   if(triggers.some(k=>has(publicData,k))){
     const source=Object.fromEntries(fields.filter(k=>has(publicData,k)).map(k=>[k,publicData[k]]));
     if(!isDeepStrictEqual(source,privateData.v94LegacyCreatorCopy)){out.conflicts++;return out;}
-    if(creatorData){out.conflicts++;return out;}
     const legacyStatus=typeof publicData.creatorApplicationStatus==="string"?publicData.creatorApplicationStatus:
       typeof publicData.creatorStatus==="string"?publicData.creatorStatus:"unknown";
     // A historical client-controlled approval is not accepted as proof of verification.
@@ -29,6 +28,7 @@ function prepareLegacyCopies(publicData,privateData,creatorData,verifiedSelfie) 
     for(const k of ["creatorName","creatorAge","creatorBio","creatorApplicationSubmittedAt"])if(has(source,k))record[k]=source[k];
     if(typeof publicData.country==="string")record.country=publicData.country;
     if(verifiedSelfie)record.creatorSelfiePath=source.creatorSelfiePath;
+    if(creatorData){if(!isDeepStrictEqual(creatorData,record))out.conflicts++;return out;}
     out.creator=record;
   }
   return out;
