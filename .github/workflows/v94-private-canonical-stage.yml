@@ -1,0 +1,41 @@
+name: V94 Canonical Private Migration Stage
+on:
+  push:
+    branches: [security/v94-audit]
+    paths:
+      - '.github/workflows/v94-private-canonical-stage.yml'
+permissions:
+  contents: read
+concurrency:
+  group: v94-privacy-copy
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify migration and notification logic before accessing live data
+        run: node --test security-tests/privacy-migration-plan.test.mjs security-tests/notification-tokens.test.mjs
+      - name: Install dependencies
+        working-directory: functions
+        run: npm install --ignore-scripts
+      - name: Create canonical private records without deleting originals
+        working-directory: functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_CLOUD_PROJECT: videocalllive-bcd7c
+          PRIVACY_CANONICAL_STAGE: 'yes'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT"
+          umask 077
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/v94-canonical-credentials.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset FIREBASE_SERVICE_ACCOUNT
+          node privacy-canonical-stage.cjs
