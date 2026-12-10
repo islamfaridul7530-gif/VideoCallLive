@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import helper from "../functions/notification-tokens.cjs";
+const {selectNotificationTokens}=helper;
+const a="a".repeat(40), b="b".repeat(40);
+test("live legacy token list wins during compatibility phase",()=>assert.deepEqual(selectNotificationTokens([a],[b]),{legacy:true,tokens:[a]}));
+test("empty legacy list does not resurrect revoked private token",()=>assert.deepEqual(selectNotificationTokens([],[b]),{legacy:true,tokens:[]}));
+test("private tokens used after public field removal",()=>assert.deepEqual(selectNotificationTokens(undefined,[b]),{legacy:false,tokens:[b]}));
+test("invalid entries, duplicates and oversized values removed",()=>assert.deepEqual(selectNotificationTokens([a,a,42,"x","z".repeat(4097),b],null),{legacy:true,tokens:[a,b]}));
+test("no records produces no targets",()=>assert.deepEqual(selectNotificationTokens(undefined,null),{legacy:false,tokens:[]}));
+test("FCM multicast size bounded",()=>assert.equal(selectNotificationTokens(undefined,Array.from({length:600},(_,i)=>String(i).padStart(40,"x"))).tokens.length,500));
