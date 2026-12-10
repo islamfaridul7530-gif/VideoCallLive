@@ -804,13 +804,9 @@ async function readNotificationTokens(uid) {
   const privateRef = db.collection("privateUsers").doc(uid);
   const publicRef = db.collection("users").doc(uid);
   const [publicSnap,privateSnap] = await Promise.all([publicRef.get(),privateRef.get()]);
-  const legacy = publicSnap.get("fcmTokens");
-  const source = Array.isArray(legacy) ? publicRef : privateRef;
-  const values = Array.isArray(legacy) ? legacy : privateSnap.get("fcmTokens");
-  const tokens = Array.isArray(values)
-    ? [...new Set(values.filter(t => typeof t === "string" && t.length > 20 && t.length <= 4096))].slice(0, 500)
-    : [];
-  return {source,tokens};
+  const {legacy,tokens} = require("./notification-tokens.cjs").selectNotificationTokens(
+    publicSnap.get("fcmTokens"), privateSnap.get("fcmTokens"));
+  return {source: legacy ? publicRef : privateRef,tokens};
 }
 
 exports.chatMessageNotification = onDocumentCreated(
