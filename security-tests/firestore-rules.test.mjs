@@ -46,5 +46,8 @@ try {
   await assertFails(getDoc(doc(bob,"privateUsers","alice")));
   await assertFails(updateDoc(doc(alice,"users","alice"),{bankAccountNumber:"123"}));
   await assertFails(updateDoc(doc(alice,"users","alice"),{creatorSelfiePath:"test"}));
+  for (const field of ["fcmTokens","email","mobile","mobileNumber","accountHolderName","upiId"]) {
+    await assertFails(updateDoc(doc(alice,"users","alice"),{[field]:"test"}));
+  }
   console.log("Security rule regression assertions passed");
 } finally { await env.cleanup(); }
