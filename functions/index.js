@@ -686,10 +686,8 @@ exports.bootstrapAdmin = onCall(
       );
     }
 
-    await admin.auth().setCustomUserClaims(
-      OWNER_ADMIN_UID,
-      { admin: true }
-    );
+    const owner = await admin.auth().getUser(OWNER_ADMIN_UID);
+    await admin.auth().setCustomUserClaims(OWNER_ADMIN_UID,{...(owner.customClaims||{}),admin:true});
 
     return {
       success: true,
@@ -993,8 +991,8 @@ exports.submitCreatorApplication = onCall({region:"asia-south1"}, async request 
   await db.runTransaction(async tx=>{
     const [u,p]=await Promise.all([tx.get(pub),tx.get(priv)]);
     if(!u.exists||u.get("gender")!=="female")throw new HttpsError("permission-denied","Creator account required");
-    if(["pending","approved"].includes(u.get("creatorApplicationStatus"))||
-       ["pending","approved"].includes(p.get("creatorApplicationStatus")))
+    const status=p.exists?p.get("creatorApplicationStatus"):u.get("creatorApplicationStatus");
+    if(["pending","approved"].includes(status))
        throw new HttpsError("failed-precondition","Application already submitted");
     tx.set(priv,{creatorName:name,creatorAge:age,country,creatorBio:bio,creatorSelfiePath:path,
       creatorFaceDetected:false,creatorApplicationStatus:"pending",creatorApplicationSubmittedAt:admin.firestore.FieldValue.serverTimestamp()});
@@ -1011,8 +1009,19 @@ exports.reviewCreatorApplication = onCall({region:"asia-south1"}, async request=
   const priv=db.collection("creatorApplications").doc(uid),pub=db.collection("users").doc(uid);
   await db.runTransaction(async tx=>{
     const [p,u]=await Promise.all([tx.get(priv),tx.get(pub)]);
-    if(!p.exists||!u.exists||p.get("creatorApplicationStatus")!=="pending")
-      throw new HttpsError("failed-precondition","Pending application required");
+    if(!p.exists||!u.exists||!["pending","legacy_review_required"].includes(p.get("creatorApplicationStatus")))
+      throw new HttpsError("failed-precondition","Reviewable application required");
+    if(status==="approved"){
+      // Legacy entries must be resubmitted rather than treating historical client data as verified.
+      if(p.get("creatorApplicationStatus")!=="pending" ||
+         p.get("creatorSelfiePath")!=="creatorApplications/"+uid+"/selfie.jpg" ||
+         !Number.isInteger(p.get("creatorAge"))||p.get("creatorAge")<18)
+        throw new HttpsError("failed-precondition","A new complete verification is required before approval");
+      const user=await admin.auth().getUser(uid);
+      if(!user.phoneNumber)throw new HttpsError("failed-precondition","Verified phone account required");
+      const [exists]=await admin.storage().bucket().file("creatorApplications/"+uid+"/selfie.jpg").exists();
+      if(!exists)throw new HttpsError("failed-precondition","Verification selfie missing");
+    }
     const stamp=admin.firestore.FieldValue.serverTimestamp();
     tx.update(priv,{creatorApplicationStatus:status,creatorApplicationReviewedAt:stamp});
     tx.update(pub,{creatorApplicationStatus:status,creatorStatus:status,creatorApproved:status==="approved",creatorApplicationReviewedAt:stamp});
