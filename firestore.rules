@@ -40,7 +40,8 @@ service cloud.firestore {
                 'creatorApplicationReviewedAt', 'creatorSelfiePath', 'creatorFaceDetected',
                 'creatorApplicationSubmittedAt', 'creatorAge', 'creatorBio',
                 'bankAccount', 'bankAccountNumber', 'accountNumber', 'ifsc', 'ifscCode',
-                'bankDetails', 'phoneNumber', 'phone'];
+                'bankDetails', 'phoneNumber', 'phone', 'email', 'mobile', 'mobileNumber',
+                'accountHolderName', 'upiId', 'fcmTokens'];
       }
       allow create: if isSelf(uid)
                     && !request.resource.data.keys().hasAny(protectedProfileFields());
