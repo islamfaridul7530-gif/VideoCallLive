@@ -1042,7 +1042,9 @@ jobs:
           c=ar.read_text()
           old='db.collection("users").whereEqualTo("creatorApplicationStatus","pending")'
           assert c.count(old)==1
-          c=c.replace(old,'db.collection("creatorApplications").whereEqualTo("creatorApplicationStatus","pending")',1)
+          c=c.replace(old,'db.collection("creatorApplications").whereIn("creatorApplicationStatus",java.util.Arrays.asList("pending","legacy_review_required"))',1)
+          c=c.replace('Status: Pending','Status: "+String.valueOf(d.getString("creatorApplicationStatus"))+"',1)
+          c=c.replace('card.addView(approve);card.addView(reject);','if("pending".equals(d.getString("creatorApplicationStatus")))card.addView(approve);else card.addView(Ui.body(this,"Legacy application: request a fresh verification before approval."));card.addView(reject);',1)
           a=c.index('FirebaseStorage.getInstance().getReference().child(path).getDownloadUrl()')
           b=c.index('}else{card.addView(Ui.body(this,"No selfie',a)
           c=c[:a]+'''FirebaseStorage.getInstance().getReference().child(path).getBytes(10L*1024*1024).addOnSuccessListener(bytes->{Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);photo.setImageBitmap(bitmap);}).addOnFailureListener(e->Ui.toast(this,"Selfie unavailable. Check admin permissions."));'''+c[b:]
