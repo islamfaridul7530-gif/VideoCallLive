@@ -1,10 +1,10 @@
-name: Build FORIVOX V55 APK Install Check
+name: Build FORIVOX V95 Theme Preview
 
 on:
   push:
     branches:
       - main
-      - security/v94-audit
+      - design/v95-purple-pink
   workflow_dispatch:
 
 jobs:
@@ -642,7 +642,7 @@ jobs:
           print("V53 version 53, compileSdk 36, targetSdk 36 confirmed.")
           print(f"Created source archive: {out}")
           PY
-          sed -i 's/FORIVOX-V94-aligned.apk/FORIVOX-V94-aligned.apk/g; s/FORIVOX-V94.apk/FORIVOX-V94.apk/g' .github/workflows/main.yml
+          sed -i 's/FORIVOX-V95-aligned.apk/FORIVOX-V95-aligned.apk/g; s/FORIVOX-V95.apk/FORIVOX-V95.apk/g' .github/workflows/main.yml
 
       - name: Set V55 install version
         shell: bash
@@ -1105,8 +1105,96 @@ jobs:
           print("V84 Follow completion applied. Existing Search UI and unrelated features were left unchanged.")
           PY
 
+      - name: Apply approved purple pink login and background-only profile theme
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("extracted")
+          def find(name):
+              matches=list(root.rglob(name))
+              assert len(matches)==1, (name,len(matches))
+              return matches[0]
+          login=find("LoginActivity.java")
+          own=find("MyProfileActivity.java")
+          public=find("PublicProfileActivity.java")
+          def replace_once(s, old, new):
+              assert s.count(old)==1, "Theme anchor mismatch: "+old
+              return s.replace(old,new,1)
+          helper="""package com.videocalllive.app;
+          import android.app.Activity;
+          import android.graphics.*;
+          import android.graphics.drawable.*;
+          import android.widget.*;
+          public final class ApprovedTheme {
+            private ApprovedTheme(){}
+            public static Drawable background(){return new Drawable(){
+              final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+              @Override public void draw(Canvas c){
+                Rect b=getBounds(); if(b.isEmpty())return;
+                int save=c.save(); c.translate(b.left,b.top); c.scale(b.width()/1000f,b.height()/1000f);
+                p.setShader(new LinearGradient(0,0,1000,1000,new int[]{0xff180925,0xff100815,0xff210a3c,0xff0e0814},new float[]{0f,.43f,.78f,1f},Shader.TileMode.CLAMP));
+                c.drawRect(0,0,1000,1000,p);
+                Path top=new Path();top.moveTo(0,0);top.lineTo(590,0);top.cubicTo(390,32,225,94,0,188);top.close();
+                p.setShader(new LinearGradient(0,0,530,175,new int[]{0xff4e116c,0xff98117d,0xff2d0b52},null,Shader.TileMode.CLAMP));c.drawPath(top,p);
+                Path line=new Path();line.moveTo(0,188);line.cubicTo(225,94,390,32,590,0);
+                p.setShader(new LinearGradient(0,180,600,0,0xff7e2ac5,0xffff50c2,Shader.TileMode.CLAMP));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.2f);c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
+                Path bottom=new Path();bottom.moveTo(0,1000);bottom.cubicTo(320,897,672,953,1000,832);bottom.lineTo(1000,1000);bottom.close();
+                p.setShader(new LinearGradient(0,1000,1000,850,new int[]{0xff290c61,0xff621482,0xffb91683},null,Shader.TileMode.CLAMP));c.drawPath(bottom,p);
+                Path edge=new Path();edge.moveTo(0,1000);edge.cubicTo(320,897,672,953,1000,832);p.setShader(new LinearGradient(0,1000,1000,832,0xff6d29cc,0xffff48bd,Shader.TileMode.CLAMP));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2f);c.drawPath(edge,p);p.setStyle(Paint.Style.FILL);p.setShader(null);c.restoreToCount(save);
+              }
+              @Override public void setAlpha(int alpha){}
+              @Override public void setColorFilter(ColorFilter f){}
+              @Override public int getOpacity(){return PixelFormat.OPAQUE;}
+            };}
+            public static void brand(TextView t){float width=Math.max(1f,t.getPaint().measureText(t.getText().toString()));t.getPaint().setShader(new LinearGradient(0,0,width,0,0xffff29a1,0xffffb3e8,Shader.TileMode.CLAMP));t.invalidate();}
+            public static void field(Activity a,TextView t){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff21102f,0xff321344});d.setCornerRadius(Ui.dp(a,16));d.setStroke(Ui.dp(a,1),0xff8f49b5);t.setBackground(d);}
+            public static void action(Activity a,Button t){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffff008c,0xffff4b9e});d.setCornerRadius(Ui.dp(a,24));t.setBackground(d);t.setTextColor(Color.WHITE);}
+            public static void icon(Activity a,TextView t,int id){Drawable d=a.getDrawable(id);if(d==null)return;int n=Ui.dp(a,22);d.setBounds(0,0,n,n);t.setCompoundDrawablesRelative(d,null,null,null);t.setCompoundDrawablePadding(Ui.dp(a,8));}
+          }
+          """
+          (login.parent/"ApprovedTheme.java").write_text(helper)
+          s=login.read_text()
+          s=replace_once(s,"r.setBackgroundColor(0xff090909);","r.setBackground(ApprovedTheme.background());")
+          s=replace_once(s,"brand.setTextColor(0xffff479e);","brand.setTextColor(0xffff479e);ApprovedTheme.brand(brand);")
+          # Match existing view initializers; do not modify their listeners or text values.
+          for name,method,resource in [
+              ("country","field",None),("phone","field","theme_phone"),("otp","field","theme_shield"),
+              ("send","action","theme_send"),("verify","action","theme_shield")]:
+              pattern=r"\b"+name+r"\s*=\s*Ui\.(?:input|button|secondary)\(this,[^;]*?\);"
+              matches=list(re.finditer(pattern,s))
+              assert len(matches)==1, (name,len(matches))
+              m=matches[0]
+              extra="ApprovedTheme."+method+"(this,"+name+");"
+              if resource: extra+="ApprovedTheme.icon(this,"+name+",R.drawable."+resource+");"
+              s=s[:m.end()]+extra+s[m.end():]
+          # Preserve the existing OTP callbacks, including country selector.
+          login.write_text(s)
+          for f,view in [(own,"outer"),(public,"shell")]:
+              s=f.read_text()
+              f.write_text(replace_once(s,view+".setBackgroundColor(0xff090909);",view+".setBackground(ApprovedTheme.background());"))
+          app=find("app/build.gradle") if False else next(root.rglob("app/build.gradle"))
+          s=app.read_text()
+          s=replace_once(s,"versionCode 94","versionCode 95")
+          s=replace_once(s,'versionName "94.0-security-privacy"','versionName "95.0-purple-pink-design"')
+          app.write_text(s)
+          drawable=app.parent/"src/main/res/drawable"
+          drawable.mkdir(parents=True,exist_ok=True)
+          paths={
+            "theme_phone":"M7,2 L17,2 Q19,2 19,4 L19,20 Q19,22 17,22 L7,22 Q5,22 5,20 L5,4 Q5,2 7,2 M10,18 L14,18",
+            "theme_send":"M3,10 L21,3 L14,21 L10,14 Z M10,14 L21,3",
+            "theme_shield":"M12,2 L21,6 L21,12 Q21,18 12,22 Q3,18 3,12 L3,6 Z M8,12 L11,15 L16,9"
+          }
+          for name,data in paths.items():
+              color="#DAB8FF" if name=="theme_phone" else "#FFFFFF"
+              (drawable/(name+".xml")).write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#00000000" android:strokeColor="'+color+'" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="'+data+'"/></vector>')
+          print("Approved login theme and background-only profile changes applied; existing layout, listeners, and features retained.")
+          PY
+
       - name: V94 private-field compatibility inventory
-        if: github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/design/v95-purple-pink'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -1220,7 +1308,7 @@ jobs:
           echo "V55 launcher icon and app label resource checks passed."
 
       - name: Restore signing keystore
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -1233,7 +1321,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
 
       - name: Sign APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1243,11 +1331,11 @@ jobs:
           set -euo pipefail
           mkdir -p signed
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V94-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V94.apk             signed/FORIVOX-V94-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V95-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V95.apk             signed/FORIVOX-V95-aligned.apk
 
       - name: Sign Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1255,15 +1343,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp "$UNSIGNED_AAB" signed/FORIVOX-V94.aab
-          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V94.aab "$KEY_ALIAS"
+          cp "$UNSIGNED_AAB" signed/FORIVOX-V95.aab
+          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V95.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         shell: bash
         run: |
           set -euo pipefail
-          jarsigner -verify -verbose signed/FORIVOX-V94.aab > /tmp/aab-verify.txt 2>&1
+          jarsigner -verify -verbose signed/FORIVOX-V95.aab > /tmp/aab-verify.txt 2>&1
           cat /tmp/aab-verify.txt | tail -30
           if ! grep -qi "jar verified" /tmp/aab-verify.txt; then
             echo "ERROR: jarsigner did not confirm the AAB signature"
@@ -1272,37 +1360,37 @@ jobs:
           echo "AAB signature verified"
 
       - name: Verify signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         shell: bash
         run: |
           set -euo pipefail
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V94.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V94.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V95.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V95.apk
 
       - name: Upload signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V94-Android-APK
-          path: signed/FORIVOX-V94.apk
+          name: FORIVOX-V95-Android-APK
+          path: signed/FORIVOX-V95.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V94-Play-Store-AAB
-          path: signed/FORIVOX-V94.aab
+          name: FORIVOX-V95-Play-Store-AAB
+          path: signed/FORIVOX-V95.aab
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload unsigned V94 security branch APK for build verification
-        if: github.ref == 'refs/heads/security/v94-audit'
+        if: github.ref == 'refs/heads/design/v95-purple-pink'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V94-Unsigned-Compile-Check
+          name: FORIVOX-V95-Unsigned-Compile-Check
           path: ${{ env.UNSIGNED_APK }}
           if-no-files-found: error
           retention-days: 7
