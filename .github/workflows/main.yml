@@ -1,10 +1,10 @@
-name: Build FORIVOX V96 Settings Preview
+name: Build FORIVOX V97 Profile Counts
 
 on:
   push:
     branches:
       - main
-      - design/v96-settings
+      - design/v97-profile-counts
   workflow_dispatch:
 
 jobs:
@@ -642,7 +642,7 @@ jobs:
           print("V53 version 53, compileSdk 36, targetSdk 36 confirmed.")
           print(f"Created source archive: {out}")
           PY
-          sed -i 's/FORIVOX-V96-aligned.apk/FORIVOX-V96-aligned.apk/g; s/FORIVOX-V96.apk/FORIVOX-V96.apk/g' .github/workflows/main.yml
+          sed -i 's/FORIVOX-V97-aligned.apk/FORIVOX-V97-aligned.apk/g; s/FORIVOX-V97.apk/FORIVOX-V97.apk/g' .github/workflows/main.yml
 
       - name: Set V55 install version
         shell: bash
@@ -1313,8 +1313,78 @@ jobs:
           print("Settings preview: ID copy, online status, logout, account deletion callable; unavailable features explicitly disabled. No live deployment.")
           PY
 
+      - name: V97 remove duplicate own ID and restore actual profile counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("extracted")
+          def find(name):
+              files=list(root.rglob(name))
+              assert len(files)==1,(name,len(files))
+              return files[0]
+          def once(s,old,new):
+              assert s.count(old)==1, "Unexpected source anchor: "+old
+              return s.replace(old,new,1)
+          own=find("MyProfileActivity.java")
+          s=own.read_text()
+          old='if(uid!=null){r.addView(Ui.body(this,"User ID: "+uid));Button copy=Ui.secondary(this,"Copy User ID");r.addView(copy);copy.setOnClickListener(v->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("User ID",uid));Ui.toast(this,"User ID copied");});}'
+          s=once(s,old,'')
+          s=once(s,'android.content.SharedPreferences p;','android.content.SharedPreferences p; com.google.firebase.firestore.ListenerRegistration ownFollowersReg,ownFollowingReg;')
+          s=once(s,'void draw(){ProfilePhotoSync.ensure(this);','void draw(){clearCountListeners();ProfilePhotoSync.ensure(this);')
+          s=once(s,'FreeProfileSocial.add(this,r,FirebaseAuth.getInstance().getUid(),false);','addOwnCounts(r,uid);FreeProfileSocial.add(this,r,FirebaseAuth.getInstance().getUid(),false);')
+          s=s.rstrip()
+          assert s.endswith('}')
+          s=s[:-1]+"""
+           private void clearCountListeners(){
+             if(ownFollowersReg!=null){ownFollowersReg.remove();ownFollowersReg=null;}
+             if(ownFollowingReg!=null){ownFollowingReg.remove();ownFollowingReg=null;}
+           }
+           @Override protected void onStop(){clearCountListeners();super.onStop();}
+           private TextView countTile(LinearLayout row,String title,String icon){
+             TextView t=new TextView(this);
+             t.setText(icon+" —\\n"+title);t.setTextSize(14);t.setTextColor(Color.WHITE);t.setGravity(Gravity.CENTER);
+             t.setTypeface(null,Typeface.BOLD);
+             android.graphics.drawable.GradientDrawable bg=Ui.bg(0xff21121b,Ui.dp(this,24));bg.setStroke(Ui.dp(this,1),0xffef2688);t.setBackground(bg);
+             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(Ui.dp(this,112),Ui.dp(this,54));
+             lp.setMargins(Ui.dp(this,6),Ui.dp(this,12),Ui.dp(this,6),Ui.dp(this,12));row.addView(t,lp);
+             return t;
+           }
+           private void addOwnCounts(LinearLayout parent,String uid){
+             if(uid==null)return;
+             LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER);parent.addView(row);
+             TextView followers=countTile(row,"Followers","👥");
+             TextView following=countTile(row,"Following","👤＋");
+             com.google.firebase.firestore.DocumentReference ref=com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(uid);
+             ownFollowersReg=ref.collection("followers").addSnapshotListener(this,(q,e)->{
+               if(!uid.equals(FirebaseAuth.getInstance().getUid()))return;
+               followers.setText("👥 "+(e==null&&q!=null?String.valueOf(q.size()):"—")+"\\nFollowers");
+             });
+             ownFollowingReg=ref.collection("following").addSnapshotListener(this,(q,e)->{
+               if(!uid.equals(FirebaseAuth.getInstance().getUid()))return;
+               following.setText("👤＋ "+(e==null&&q!=null?String.valueOf(q.size()):"—")+"\\nFollowing");
+             });
+           }
+          }
+          """
+          own.write_text(s)
+          # Public profile keeps its exact searchable ID available through a compact copy action.
+          public=find("PublicProfileActivity.java")
+          s=public.read_text()
+          s=once(s,'content.addView(Ui.backTitle(this,"Profile"));String n=','LinearLayout header=Ui.backTitle(this,"Profile");Button idCopy=Ui.secondary(this,"ID ⧉");idCopy.setTextSize(14);header.addView(idCopy,new LinearLayout.LayoutParams(Ui.dp(this,76),Ui.dp(this,48)));idCopy.setEnabled(id!=null);idCopy.setContentDescription("Copy user ID");idCopy.setOnClickListener(v->{if(id==null)return;((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("User ID",id));Ui.toast(this,"User ID copied");});content.addView(header);String n=')
+          s=once(s,'"User ID: "+id+"\\n"+','')
+          public.write_text(s)
+          app=next(root.rglob("app/build.gradle"))
+          s=app.read_text()
+          s=once(s,"versionCode 96","versionCode 97")
+          s=once(s,'versionName "96.0-settings-preview"','versionName "97.0-profile-counts"')
+          app.write_text(s)
+          print("V97 own ID removed; Settings copy retained; actual follow collection counts; compact public ID copy. No database writes added.")
+          PY
+
       - name: V94 private-field compatibility inventory
-        if: github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/design/v97-profile-counts'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -1428,7 +1498,7 @@ jobs:
           echo "V55 launcher icon and app label resource checks passed."
 
       - name: Restore signing keystore
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -1441,7 +1511,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
 
       - name: Sign APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1451,11 +1521,11 @@ jobs:
           set -euo pipefail
           mkdir -p signed
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V96-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V96.apk             signed/FORIVOX-V96-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V97-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V97.apk             signed/FORIVOX-V97-aligned.apk
 
       - name: Sign Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1463,15 +1533,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp "$UNSIGNED_AAB" signed/FORIVOX-V96.aab
-          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V96.aab "$KEY_ALIAS"
+          cp "$UNSIGNED_AAB" signed/FORIVOX-V97.aab
+          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V97.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         shell: bash
         run: |
           set -euo pipefail
-          jarsigner -verify -verbose signed/FORIVOX-V96.aab > /tmp/aab-verify.txt 2>&1
+          jarsigner -verify -verbose signed/FORIVOX-V97.aab > /tmp/aab-verify.txt 2>&1
           cat /tmp/aab-verify.txt | tail -30
           if ! grep -qi "jar verified" /tmp/aab-verify.txt; then
             echo "ERROR: jarsigner did not confirm the AAB signature"
@@ -1480,37 +1550,37 @@ jobs:
           echo "AAB signature verified"
 
       - name: Verify signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         shell: bash
         run: |
           set -euo pipefail
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V96.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V96.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V97.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V97.apk
 
       - name: Upload signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V96-Android-APK
-          path: signed/FORIVOX-V96.apk
+          name: FORIVOX-V97-Android-APK
+          path: signed/FORIVOX-V97.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V96-Play-Store-AAB
-          path: signed/FORIVOX-V96.aab
+          name: FORIVOX-V97-Play-Store-AAB
+          path: signed/FORIVOX-V97.aab
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload unsigned V94 security branch APK for build verification
-        if: github.ref == 'refs/heads/design/v96-settings'
+        if: github.ref == 'refs/heads/design/v97-profile-counts'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V96-Unsigned-Compile-Check
+          name: FORIVOX-V97-Unsigned-Compile-Check
           path: ${{ env.UNSIGNED_APK }}
           if-no-files-found: error
           retention-days: 7
