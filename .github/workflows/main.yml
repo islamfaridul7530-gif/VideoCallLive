@@ -1,10 +1,10 @@
-name: Build FORIVOX V95 Theme Preview
+name: Build FORIVOX V96 Settings Preview
 
 on:
   push:
     branches:
       - main
-      - design/v95-purple-pink
+      - design/v96-settings
   workflow_dispatch:
 
 jobs:
@@ -642,7 +642,7 @@ jobs:
           print("V53 version 53, compileSdk 36, targetSdk 36 confirmed.")
           print(f"Created source archive: {out}")
           PY
-          sed -i 's/FORIVOX-V95-aligned.apk/FORIVOX-V95-aligned.apk/g; s/FORIVOX-V95.apk/FORIVOX-V95.apk/g' .github/workflows/main.yml
+          sed -i 's/FORIVOX-V96-aligned.apk/FORIVOX-V96-aligned.apk/g; s/FORIVOX-V96.apk/FORIVOX-V96.apk/g' .github/workflows/main.yml
 
       - name: Set V55 install version
         shell: bash
@@ -1193,8 +1193,128 @@ jobs:
           print("Approved login theme and background-only profile changes applied; existing layout, listeners, and features retained.")
           PY
 
+      - name: V96 expand account settings with verified actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("extracted")
+          def find(name):
+              files=list(root.rglob(name))
+              assert len(files)==1, (name,len(files))
+              return files[0]
+          def once(s,old,new):
+              assert s.count(old)==1, old
+              return s.replace(old,new,1)
+          settings=find("SimpleProfileOptionActivity.java")
+          s=settings.read_text()
+          old='else {r.addView(Ui.body(this,"Account settings"));Switch s=new Switch(this);s.setText("Show online status");s.setTextColor(android.graphics.Color.WHITE);s.setChecked(p.getBoolean("online_status",true));s.setOnCheckedChangeListener((b1,on)->p.edit().putBoolean("online_status",on).apply());r.addView(s);}'
+          s=once(s,old,'else {SettingsPanel.show(this,r);}')
+          settings.write_text(s)
+          (settings.parent/"SettingsPanel.java").write_text("""package com.videocalllive.app;
+          import android.app.*;
+          import android.content.*;
+          import android.content.res.ColorStateList;
+          import android.graphics.Color;
+          import android.view.*;
+          import android.widget.*;
+          import com.google.firebase.auth.FirebaseAuth;
+          import com.google.firebase.firestore.FirebaseFirestore;
+          import com.google.firebase.functions.FirebaseFunctions;
+          import java.util.Collections;
+          import java.util.Map;
+
+          public final class SettingsPanel {
+            private static final int PINK=0xfff43085;
+            private static final int MUTED=0xffc1b3cc;
+            private SettingsPanel(){}
+            public static boolean online(Activity a,String uid){
+              return a.getSharedPreferences("vcl",0).getBoolean("online_status_"+uid,true);
+            }
+            private static LinearLayout row(Activity a,LinearLayout parent){
+              LinearLayout row=new LinearLayout(a);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);
+              row.setMinimumHeight(Ui.dp(a,64));row.setPadding(Ui.dp(a,8),Ui.dp(a,8),Ui.dp(a,8),Ui.dp(a,8));
+              parent.addView(row,new LinearLayout.LayoutParams(-1,-2));return row;
+            }
+            private static TextView label(Activity a,LinearLayout row,String title,String sub){
+              LinearLayout col=new LinearLayout(a);col.setOrientation(1);row.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+              TextView t=new TextView(a);t.setText(title);t.setTextSize(16);t.setTextColor(Color.WHITE);col.addView(t);
+              if(sub!=null){TextView small=new TextView(a);small.setText(sub);small.setTextSize(12);small.setTextColor(MUTED);small.setPadding(0,Ui.dp(a,3),0,0);col.addView(small);}
+              return t;
+            }
+            private static void line(Activity a,LinearLayout parent){
+              View v=new View(a);v.setBackgroundColor(0xff49304f);parent.addView(v,new LinearLayout.LayoutParams(-1,Ui.dp(a,1)));
+            }
+            private static Switch toggle(Activity a,LinearLayout row){
+              Switch s=new Switch(a);s.setMinWidth(Ui.dp(a,48));int[][] states={{android.R.attr.state_checked},{}};
+              s.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+              s.setTrackTintList(new ColorStateList(states,new int[]{PINK,0xff4b4354}));
+              row.addView(s);return s;
+            }
+            private static void pending(Activity a,LinearLayout parent,String title){
+              LinearLayout r=row(a,parent);label(a,r,title,"Not available in this preview");Switch s=toggle(a,r);s.setEnabled(false);s.setContentDescription(title+" — not available");line(a,parent);
+            }
+            private static void logout(Activity a){
+              FirebaseAuth.getInstance().signOut();
+              a.getSharedPreferences("vcl",0).edit().remove("account_uid").remove("gender").remove("profile_name").remove("profile_country").remove("profile_bio").remove("profile_age").remove("profile_complete_local").remove("creator_status").remove("creator_name").remove("creator_country").remove("creator_bio").remove("creator_rate").remove("creator_profile_complete").remove("quick").apply();
+              Intent i=new Intent(a,MainActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);a.startActivity(i);a.finish();
+            }
+            private static void delete(Activity a,View button){
+              new AlertDialog.Builder(a,AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Permanently delete account?")
+                .setMessage("This permanently removes your account and associated app data, including chats and profile media. This cannot be undone. Contact support first if you have pending payments or creator earnings. You may need to sign in again before deleting.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Delete account",(d,w)->{
+                  button.setEnabled(false);
+                  FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("deleteMyAccount").call(Collections.singletonMap("confirmation","DELETE"))
+                    .addOnSuccessListener(a,result->{Object data=result.getData();if(data instanceof Map && Boolean.TRUE.equals(((Map)data).get("deleted"))){Ui.toast(a,"Account deleted");logout(a);}else{button.setEnabled(true);Ui.toast(a,"Deletion not confirmed. Contact support.");}})
+                    .addOnFailureListener(a,e->{button.setEnabled(true);new AlertDialog.Builder(a).setTitle("Account deletion not completed").setMessage(e.getMessage()==null?"Please contact support.":e.getMessage()).setPositiveButton("OK",null).show();});
+                }).show();
+            }
+            public static void show(Activity a,LinearLayout root){
+              root.setBackground(ApprovedTheme.background());
+              ScrollView sv=new ScrollView(a);LinearLayout list=new LinearLayout(a);list.setOrientation(1);sv.addView(list);root.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
+              String uid=FirebaseAuth.getInstance().getUid();
+              LinearLayout id=row(a,list);TextView t=label(a,id,"User ID",uid==null?"Not signed in":uid);t.setContentDescription("User ID");
+              Button copy=new Button(a);copy.setText("Copy");copy.setTextColor(PINK);copy.setAllCaps(false);copy.setBackgroundColor(Color.TRANSPARENT);id.addView(copy,new LinearLayout.LayoutParams(Ui.dp(a,76),Ui.dp(a,48)));
+              copy.setEnabled(uid!=null);copy.setOnClickListener(v->{if(uid==null)return;((ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("User ID",uid));Ui.toast(a,"User ID copied");});line(a,list);
+              LinearLayout presence=row(a,list);label(a,presence,"Show online status",null);Switch on=toggle(a,presence);on.setContentDescription("Show online status");on.setChecked(uid!=null&&online(a,uid));on.setEnabled(uid!=null);
+              final boolean[] ignore={false};
+              on.setOnCheckedChangeListener((b,checked)->{
+                if(ignore[0]||uid==null)return;on.setEnabled(false);
+                FirebaseFirestore.getInstance().collection("users").document(uid).update("online",checked,"lastSeenAt",System.currentTimeMillis())
+                  .addOnSuccessListener(a,v->{a.getSharedPreferences("vcl",0).edit().putBoolean("online_status_"+uid,checked).apply();on.setEnabled(true);})
+                  .addOnFailureListener(a,e->{ignore[0]=true;on.setChecked(online(a,uid));ignore[0]=false;on.setEnabled(true);Ui.toast(a,"Could not update online status");});
+              });line(a,list);
+              pending(a,list,"Auto Translate");
+              pending(a,list,"Do not disturb - Call");
+              pending(a,list,"Do not disturb - Message");
+              LinearLayout lang=row(a,list);label(a,lang,"Language","English");TextView soon=new TextView(a);soon.setText("Not available");soon.setTextColor(MUTED);soon.setTextSize(12);lang.addView(soon);line(a,list);
+              LinearLayout del=row(a,list);label(a,del,"Delete Account",null);TextView arrow=new TextView(a);arrow.setText("›");arrow.setTextSize(28);arrow.setTextColor(PINK);del.addView(arrow);del.setEnabled(uid!=null);del.setOnClickListener(v->{if(uid!=null)delete(a,del);});line(a,list);
+              Button out=Ui.secondary(a,"Log out");out.setTextColor(PINK);root.addView(out);out.setOnClickListener(v->new AlertDialog.Builder(a).setTitle("Log out?").setNegativeButton("Cancel",null).setPositiveButton("Log out",(d,w)->logout(a)).show());
+            }
+          }
+          """)
+          home=find("HomeActivity.java")
+          s=home.read_text()
+          s=once(s,'m.put("online",true);','m.put("online",SettingsPanel.online(this,me));')
+          home.write_text(s)
+          helper=find("FirebaseHelper.java")
+          s=helper.read_text()
+          assert s.count('m.put("online",true);')==2
+          s=s.replace('m.put("online",true);','m.put("online",SettingsPanel.online(a,uid));')
+          helper.write_text(s)
+          app=next(root.rglob("app/build.gradle"))
+          s=app.read_text()
+          s=once(s,"versionCode 95","versionCode 96")
+          s=once(s,'versionName "95.0-purple-pink-design"','versionName "96.0-settings-preview"')
+          app.write_text(s)
+          print("Settings preview: ID copy, online status, logout, account deletion callable; unavailable features explicitly disabled. No live deployment.")
+          PY
+
       - name: V94 private-field compatibility inventory
-        if: github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/design/v96-settings'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -1308,7 +1428,7 @@ jobs:
           echo "V55 launcher icon and app label resource checks passed."
 
       - name: Restore signing keystore
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -1321,7 +1441,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
 
       - name: Sign APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1331,11 +1451,11 @@ jobs:
           set -euo pipefail
           mkdir -p signed
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V95-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V95.apk             signed/FORIVOX-V95-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V96-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V96.apk             signed/FORIVOX-V96-aligned.apk
 
       - name: Sign Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1343,15 +1463,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp "$UNSIGNED_AAB" signed/FORIVOX-V95.aab
-          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V95.aab "$KEY_ALIAS"
+          cp "$UNSIGNED_AAB" signed/FORIVOX-V96.aab
+          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V96.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         shell: bash
         run: |
           set -euo pipefail
-          jarsigner -verify -verbose signed/FORIVOX-V95.aab > /tmp/aab-verify.txt 2>&1
+          jarsigner -verify -verbose signed/FORIVOX-V96.aab > /tmp/aab-verify.txt 2>&1
           cat /tmp/aab-verify.txt | tail -30
           if ! grep -qi "jar verified" /tmp/aab-verify.txt; then
             echo "ERROR: jarsigner did not confirm the AAB signature"
@@ -1360,37 +1480,37 @@ jobs:
           echo "AAB signature verified"
 
       - name: Verify signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         shell: bash
         run: |
           set -euo pipefail
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V95.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V95.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V96.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V96.apk
 
       - name: Upload signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V95-Android-APK
-          path: signed/FORIVOX-V95.apk
+          name: FORIVOX-V96-Android-APK
+          path: signed/FORIVOX-V96.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v96-settings'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V95-Play-Store-AAB
-          path: signed/FORIVOX-V95.aab
+          name: FORIVOX-V96-Play-Store-AAB
+          path: signed/FORIVOX-V96.aab
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload unsigned V94 security branch APK for build verification
-        if: github.ref == 'refs/heads/design/v95-purple-pink'
+        if: github.ref == 'refs/heads/design/v96-settings'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V95-Unsigned-Compile-Check
+          name: FORIVOX-V96-Unsigned-Compile-Check
           path: ${{ env.UNSIGNED_APK }}
           if-no-files-found: error
           retention-days: 7
