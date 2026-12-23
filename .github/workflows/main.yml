@@ -1,10 +1,10 @@
-name: Build FORIVOX V97 Profile Counts
+name: Build FORIVOX V98 Profile and Settings Polish
 
 on:
   push:
     branches:
       - main
-      - design/v97-profile-counts
+      - design/v98-profile-settings-polish
   workflow_dispatch:
 
 jobs:
@@ -642,7 +642,7 @@ jobs:
           print("V53 version 53, compileSdk 36, targetSdk 36 confirmed.")
           print(f"Created source archive: {out}")
           PY
-          sed -i 's/FORIVOX-V97-aligned.apk/FORIVOX-V97-aligned.apk/g; s/FORIVOX-V97.apk/FORIVOX-V97.apk/g' .github/workflows/main.yml
+          sed -i 's/FORIVOX-V98-aligned.apk/FORIVOX-V98-aligned.apk/g; s/FORIVOX-V98.apk/FORIVOX-V98.apk/g' .github/workflows/main.yml
 
       - name: Set V55 install version
         shell: bash
@@ -1377,14 +1377,56 @@ jobs:
           public.write_text(s)
           app=next(root.rglob("app/build.gradle"))
           s=app.read_text()
-          s=once(s,"versionCode 96","versionCode 97")
-          s=once(s,'versionName "96.0-settings-preview"','versionName "97.0-profile-counts"')
+          s=once(s,"versionCode 96","versionCode 98")
+          s=once(s,'versionName "96.0-settings-preview"','versionName "98.0-profile-settings-polish"')
           app.write_text(s)
           print("V97 own ID removed; Settings copy retained; actual follow collection counts; compact public ID copy. No database writes added.")
           PY
 
+
+      - name: V98 soften profile background and clarify upcoming settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("extracted")
+          theme=next(root.rglob("ApprovedTheme.java"),None)
+          panel=next(root.rglob("SettingsPanel.java"),None)
+          gradle=next(root.rglob("app/build.gradle"),None)
+          if not theme or not panel or not gradle:
+              raise SystemExit("V98 expected theme/settings/build files not found")
+          s=theme.read_text()
+          swaps=[
+            ("new int[]{0xff180925,0xff100815,0xff210a3c,0xff0e0814}","new int[]{0xff100d18,0xff17111f,0xff1c1426,0xff0c0a12}"),
+            ("new int[]{0xff4e116c,0xff98117d,0xff2d0b52}","new int[]{0xff25172f,0xff342040,0xff1b1328}"),
+            ("0xff7e2ac5,0xffff50c2","0xff55416d,0xff8b5b8a"),
+            ("p.setStrokeWidth(2.2f)","p.setStrokeWidth(1.2f)"),
+            ("new int[]{0xff290c61,0xff621482,0xffb91683}","new int[]{0xff171324,0xff21172d,0xff35203a}"),
+            ("0xff6d29cc,0xffff48bd","0xff46334f,0xff79516e"),
+            ("p.setStrokeWidth(2f)","p.setStrokeWidth(1.2f)")
+          ]
+          for old,new in swaps:
+              if s.count(old)!=1: raise SystemExit("Theme color anchor mismatch: "+old)
+              s=s.replace(old,new,1)
+          theme.write_text(s)
+          s=panel.read_text()
+          if s.count("Not available in this preview")!=1 or s.count('soon.setText("Not available")')!=1:
+              raise SystemExit("Settings preview label anchors did not match")
+          s=s.replace("Not available in this preview","Coming soon",1)
+          s=s.replace('soon.setText("Not available")','soon.setText("Coming soon")',1)
+          panel.write_text(s)
+          g=gradle.read_text()
+          if 'versionCode 97' not in g or 'versionName "97.0-profile-counts"' not in g:
+              raise SystemExit("Expected V97 version markers not found")
+          g=g.replace('versionCode 97','versionCode 98',1)
+          g=g.replace('versionName "97.0-profile-counts"','versionName "98.0-profile-settings-polish"',1)
+          gradle.write_text(g)
+          print("V98: muted charcoal/plum background, softer edge lines, and honest Coming soon labels. Existing account and call features unchanged.")
+          PY
+
       - name: V94 private-field compatibility inventory
-        if: github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/design/v98-profile-settings-polish'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -1498,7 +1540,7 @@ jobs:
           echo "V55 launcher icon and app label resource checks passed."
 
       - name: Restore signing keystore
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -1511,7 +1553,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
 
       - name: Sign APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1521,11 +1563,11 @@ jobs:
           set -euo pipefail
           mkdir -p signed
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V97-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V97.apk             signed/FORIVOX-V97-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" signed/FORIVOX-V98-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign             --ks "$RUNNER_TEMP/release.keystore"             --ks-pass "pass:$KEYSTORE_PASSWORD"             --ks-key-alias "$KEY_ALIAS"             --key-pass "pass:$KEY_PASSWORD"             --out signed/FORIVOX-V98.apk             signed/FORIVOX-V98-aligned.apk
 
       - name: Sign Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -1533,15 +1575,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp "$UNSIGNED_AAB" signed/FORIVOX-V97.aab
-          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V97.aab "$KEY_ALIAS"
+          cp "$UNSIGNED_AAB" signed/FORIVOX-V98.aab
+          jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" signed/FORIVOX-V98.aab "$KEY_ALIAS"
 
       - name: Verify signed Android App Bundle
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         shell: bash
         run: |
           set -euo pipefail
-          jarsigner -verify -verbose signed/FORIVOX-V97.aab > /tmp/aab-verify.txt 2>&1
+          jarsigner -verify -verbose signed/FORIVOX-V98.aab > /tmp/aab-verify.txt 2>&1
           cat /tmp/aab-verify.txt | tail -30
           if ! grep -qi "jar verified" /tmp/aab-verify.txt; then
             echo "ERROR: jarsigner did not confirm the AAB signature"
@@ -1550,37 +1592,37 @@ jobs:
           echo "AAB signature verified"
 
       - name: Verify signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         shell: bash
         run: |
           set -euo pipefail
           BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V97.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V97.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose signed/FORIVOX-V98.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs signed/FORIVOX-V98.apk
 
       - name: Upload signed APK
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V97-Android-APK
-          path: signed/FORIVOX-V97.apk
+          name: FORIVOX-V98-Android-APK
+          path: signed/FORIVOX-V98.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload signed AAB for Google Play Console
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/design/v98-profile-settings-polish'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V97-Play-Store-AAB
-          path: signed/FORIVOX-V97.aab
+          name: FORIVOX-V98-Play-Store-AAB
+          path: signed/FORIVOX-V98.aab
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload unsigned V94 security branch APK for build verification
-        if: github.ref == 'refs/heads/design/v97-profile-counts'
+        if: github.ref == 'refs/heads/design/v98-profile-settings-polish'
         uses: actions/upload-artifact@v4
         with:
-          name: FORIVOX-V97-Unsigned-Compile-Check
+          name: FORIVOX-V98-Unsigned-Compile-Check
           path: ${{ env.UNSIGNED_APK }}
           if-no-files-found: error
           retention-days: 7
