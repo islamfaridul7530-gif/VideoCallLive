@@ -1377,8 +1377,8 @@ jobs:
           public.write_text(s)
           app=next(root.rglob("app/build.gradle"))
           s=app.read_text()
-          s=once(s,"versionCode 96","versionCode 98")
-          s=once(s,'versionName "96.0-settings-preview"','versionName "98.0-profile-settings-polish"')
+          s=once(s,"versionCode 96","versionCode 97")
+          s=once(s,'versionName "96.0-settings-preview"','versionName "97.0-profile-counts"')
           app.write_text(s)
           print("V97 own ID removed; Settings copy retained; actual follow collection counts; compact public ID copy. No database writes added.")
           PY
